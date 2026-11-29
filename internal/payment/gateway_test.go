@@ -222,6 +222,55 @@ func TestUSDTGateways(t *testing.T) {
 		t.Error("BEPUSDT 未支付状态应拒绝")
 	}
 
+	// BEPUSDT 交易类型留空时走收银台，签名只含非空参数
+	for _, tc := range []struct {
+		name, tradeType, currencies, path string
+		wantCur                           any
+	}{
+		{"留空走收银台", " ", " USDT,USDC ", "/api/v1/order/create-order", "USDT,USDC"},
+		{"不限币种", "", "", "/api/v1/order/create-order", nil},
+		{"填写交易类型", "usdt.trc20", "USDT", "/api/v1/order/create-transaction", nil},
+	} {
+		var path string
+		var got map[string]any
+		e := newEnv(Config{"bepusdt_url": "https://b.example.com", "bepusdt_apitoken": "tok",
+			"bepusdt_trade_type": tc.tradeType, "bepusdt_currencies": tc.currencies},
+			func(r *http.Request) (*http.Response, error) {
+				path = r.URL.Path
+				b, _ := io.ReadAll(r.Body)
+				_ = json.Unmarshal(b, &got)
+				return resp(200, `{"status_code":200,"data":{"payment_url":"https://b.example.com/pay/o1"}}`), nil
+			})
+		o := vOrder(1050)
+		res, err := (bepusdt{}).Pay(e, o)
+		if err != nil || res.Data != "https://b.example.com/pay/o1" || path != tc.path {
+			t.Errorf("%s: %+v %v %s", tc.name, res, err, path)
+			continue
+		}
+		var raw string
+		if tc.path == "/api/v1/order/create-order" {
+			if _, ok := got["trade_type"]; ok || got["currencies"] != tc.wantCur {
+				t.Errorf("%s: 请求参数不符 %v", tc.name, got)
+			}
+			raw = "amount=10.5&"
+			if tc.wantCur != nil {
+				raw += "currencies=USDT,USDC&"
+			}
+		} else {
+			if _, ok := got["currencies"]; ok || got["trade_type"] != "usdt.trc20" {
+				t.Errorf("%s: 请求参数不符 %v", tc.name, got)
+			}
+			raw = "amount=10.5&"
+		}
+		raw += "notify_url=" + o.NotifyURL + "&order_id=" + o.TradeNo + "&redirect_url=" + o.ReturnURL
+		if tc.path == "/api/v1/order/create-transaction" {
+			raw += "&trade_type=usdt.trc20"
+		}
+		if want := md5hex(raw + "tok"); got["signature"] != want {
+			t.Errorf("%s: 签名 %v，期望 %s（%s）", tc.name, got["signature"], want, raw)
+		}
+	}
+
 	// Epusdt 指定网络时切换链路
 	var paths []string
 	e := newEnv(Config{"epusdt_url": "https://e.example.com", "epusdt_token": "tok", "epusdt_network": " BSC "},

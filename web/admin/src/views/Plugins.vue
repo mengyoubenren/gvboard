@@ -214,7 +214,7 @@ onMounted(load)
             <dt class="text-muted-foreground">可访问域名</dt><dd class="font-mono text-xs">{{ detail.package.http.join('、') || '无' }}</dd>
             <dt class="text-muted-foreground">权限</dt>
             <dd>
-              <div v-for="p in detail.package.permissions" :key="p.key">{{ p.description }} <span class="font-mono text-xs text-muted-foreground">{{ p.key }}</span></div>
+              <div v-for="p in detail.package.permissions" :key="p.key" :class="{ 'font-medium text-destructive': p.key === 'payment' }">{{ p.description }} <span class="font-mono text-xs text-muted-foreground">{{ p.key }}</span></div>
               <span v-if="!detail.package.permissions.length">无</span>
             </dd>
             <dt class="text-muted-foreground">SHA256</dt><dd class="font-mono text-xs break-all">{{ detail.package.sha256 }}</dd>
@@ -282,7 +282,7 @@ onMounted(load)
             </dd>
             <dt class="text-muted-foreground">申请的权限</dt>
             <dd>
-              <div v-for="p in preview.permissions" :key="p.key">{{ p.description }} <span class="font-mono text-xs text-muted-foreground">{{ p.key }}</span></div>
+              <div v-for="p in preview.permissions" :key="p.key" :class="{ 'font-medium text-destructive': p.key === 'payment' }">{{ p.description }} <span class="font-mono text-xs text-muted-foreground">{{ p.key }}</span></div>
               <span v-if="!preview.permissions.length" class="text-muted-foreground">无</span>
             </dd>
           </dl>

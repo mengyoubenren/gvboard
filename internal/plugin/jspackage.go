@@ -41,6 +41,7 @@ const (
 	PermSubscriptionRead  = "subscription.read"  // 读取订阅
 	PermSubscriptionWrite = "subscription.write" // 给订阅增加流量、延长到期时间
 	PermOrderRead         = "order.read"         // 读取订单
+	PermPayment           = "payment"            // 注册支付方式（决策 D94）
 )
 
 // Permissions 全部权限及说明（管理端安装确认时显示）。
@@ -51,6 +52,7 @@ func Permissions() map[string]string {
 		PermSubscriptionRead:  "读取用户的订阅（套餐、流量、到期时间，不含订阅令牌与 UUID）",
 		PermSubscriptionWrite: "给订阅增加流量、延长到期时间",
 		PermOrderRead:         "读取用户的订单",
+		PermPayment:           "注册支付方式并确认订单已支付（可开通套餐、增加余额），只安装信任的插件",
 	}
 }
 

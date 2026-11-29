@@ -3,13 +3,16 @@ package plugin
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/md5"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"path"
@@ -139,6 +142,9 @@ func (p *jsPlugin) Setup(h sdk.Host) error {
 	for _, pg := range vm.pages {
 		h.Page(pg)
 	}
+	for i, pm := range vm.payMeta {
+		h.Payment(pm.name, &jsGateway{p: p, i: i, meta: pm})
+	}
 	p.pool <- vm
 	return nil
 }
@@ -255,6 +261,9 @@ type jsVM struct {
 	widgets    []sdk.Widget
 	banners    []sdk.Banner
 	pages      []sdk.Page
+	payFns     []goja.Callable
+	notifyFns  []goja.Callable
+	payMeta    []jsPayMeta
 	onEnable   goja.Callable
 	onDisable  goja.Callable
 
@@ -273,7 +282,7 @@ func (vm *jsVM) shape() string {
 	for _, n := range names {
 		fmt.Fprintf(&b, "e:%s:%d;", n, len(vm.events[n]))
 	}
-	fmt.Fprintf(&b, "%v|%v|%v|%v|%v|%v|%v|%v", vm.filterMeta, vm.routeMeta, vm.jobMeta, vm.widgets, vm.banners, vm.pages, vm.onEnable != nil, vm.onDisable != nil)
+	fmt.Fprintf(&b, "%v|%v|%v|%v|%v|%v|%v|%v|%v", vm.filterMeta, vm.routeMeta, vm.jobMeta, vm.widgets, vm.banners, vm.pages, vm.payMeta, vm.onEnable != nil, vm.onDisable != nil)
 	return b.String()
 }
 
@@ -644,6 +653,7 @@ func (vm *jsVM) install() error {
 		vm.pages = append(vm.pages, pg)
 		return goja.Undefined()
 	})
+	vm.set(pl, "payment", vm.registerPayment)
 	vm.set(pl, "onEnable", func(call goja.FunctionCall) goja.Value {
 		vm.mustSetup("启用回调")
 		vm.onEnable = vm.fn(call.Argument(0), "启用回调")
@@ -756,15 +766,28 @@ func (vm *jsVM) install() error {
 		}
 	}
 
-	if err := vm.global("crypto", map[string]func(goja.FunctionCall) goja.Value{
-		"sha256": func(call goja.FunctionCall) goja.Value {
-			s := sha256.Sum256([]byte(call.Argument(0).String()))
-			return rt.ToValue(hex.EncodeToString(s[:]))
-		},
-		"hmacSHA256": func(call goja.FunctionCall) goja.Value {
-			h := hmac.New(sha256.New, []byte(call.Argument(0).String()))
+	digest := func(f func() hash.Hash) func(goja.FunctionCall) goja.Value {
+		return func(call goja.FunctionCall) goja.Value {
+			h := f()
+			h.Write([]byte(call.Argument(0).String()))
+			return rt.ToValue(hex.EncodeToString(h.Sum(nil)))
+		}
+	}
+	hmacOf := func(f func() hash.Hash) func(goja.FunctionCall) goja.Value {
+		return func(call goja.FunctionCall) goja.Value {
+			h := hmac.New(f, []byte(call.Argument(0).String()))
 			h.Write([]byte(call.Argument(1).String()))
 			return rt.ToValue(hex.EncodeToString(h.Sum(nil)))
+		}
+	}
+	if err := vm.global("crypto", map[string]func(goja.FunctionCall) goja.Value{
+		"md5":        digest(md5.New),
+		"sha1":       digest(sha1.New),
+		"sha256":     digest(sha256.New),
+		"hmacSHA1":   hmacOf(sha1.New),
+		"hmacSHA256": hmacOf(sha256.New),
+		"equal": func(call goja.FunctionCall) goja.Value {
+			return rt.ToValue(hmac.Equal([]byte(call.Argument(0).String()), []byte(call.Argument(1).String())))
 		},
 		"randomHex": func(call goja.FunctionCall) goja.Value {
 			n := int(call.Argument(0).ToInteger())

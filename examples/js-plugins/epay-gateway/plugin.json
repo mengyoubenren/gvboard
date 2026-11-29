@@ -1,0 +1,9 @@
+{
+  "code": "epay_gateway",
+  "name": "易支付（JS 示例）",
+  "version": "1.0.0",
+  "author": "Gvboard",
+  "description": "新增支付方式 JSEPay：跳转易支付收银台（/submit.php），MD5 签名，与内置 EPay 相同。启用后在“支付配置”中添加支付方式并选择 JSEPay。JS 插件注册支付方式的示例。",
+  "main": "main.js",
+  "permissions": ["payment"]
+}

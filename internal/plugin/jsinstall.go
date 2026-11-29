@@ -18,6 +18,7 @@ import (
 	"gvboard/internal/hook"
 	"gvboard/internal/httpx"
 	"gvboard/internal/model"
+	"gvboard/internal/payment"
 	"gvboard/internal/phpx"
 	sdk "gvboard/pkg/plugin"
 )
@@ -161,6 +162,10 @@ func (m *Manager) syncJS(ctx context.Context) error {
 		if e != nil && (e.kind != model.PluginTypeJS || e.sha == sha) {
 			continue
 		}
+		if e != nil {
+			// 新版本会重新注册同名支付方式，先注销旧版本的
+			e.dropPayments()
+		}
 		ne, err := m.loadJS(ctx, code)
 		if err != nil {
 			return err
@@ -234,10 +239,22 @@ func (m *Manager) removeEntry(code string) {
 	}
 }
 
-// unload 释放 JS 插件的运行时。
+// unload 释放 JS 插件的运行时并注销其支付方式。
 func (e *entry) unload() {
 	if jp, ok := e.plugin.(*jsPlugin); ok {
+		e.dropPayments()
 		jp.close()
+	}
+}
+
+// dropPayments 注销插件注册的支付方式（只执行一次，避免注销新版本重新注册的同名网关）。
+func (e *entry) dropPayments() {
+	e.mu.Lock()
+	pays := e.pays
+	e.pays = nil
+	e.mu.Unlock()
+	for _, name := range pays {
+		payment.UnregisterExt(name)
 	}
 }
 
