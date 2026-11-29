@@ -31,9 +31,9 @@ func gwMsg(err error) string {
 
 func TestRegistry(t *testing.T) {
 	names := Names()
-	want := []string{"PaytaroQR", "Paytaro", "AlipayF2F", "BEasyPaymentUSDT", "BTCPay", "CoinPayments", "Coinbase",
-		"EPay", "EPay2", "EPayQrcode", "EPaySubmitQrcode", "Epusdt",
-		"StripeALL", "StripeAlipay", "StripeCheckout", "StripeCredit", "StripeWepay", "TokenPay", "WechatPayNative"}
+	want := []string{"PaytaroQR", "Paytaro", "AlipayF2F", "BEasyPaymentUSDT", "BEpusdt", "BTCPay", "CoinPayments", "Coinbase",
+    "EPay", "EPay2", "EPayQrcode", "EPaySubmitQrcode", "Epusdt",
+    "StripeALL", "StripeAlipay", "StripeCheckout", "StripeCredit", "StripeWepay", "TokenPay", "WechatPayNative"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("网关列表顺序与原项目不一致:\n%v", names)
 	}
