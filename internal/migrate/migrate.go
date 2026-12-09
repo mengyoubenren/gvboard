@@ -108,7 +108,7 @@ func (m *Migrator) ensureMigrationTable(db *gorm.DB) error {
 	if m.driver == config.DriverPostgres {
 		ddl = `CREATE TABLE IF NOT EXISTS "v2_gvb_migration" ("id" varchar(128) PRIMARY KEY, "applied_at" integer NOT NULL)`
 	} else {
-		ddl = "CREATE TABLE IF NOT EXISTS `v2_gvb_migration` (`id` varchar(128) NOT NULL, `applied_at` int NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+		ddl = "CREATE TABLE IF NOT EXISTS `v2_gvb_migration` (`id` varchar(128) NOT NULL, `applied_at` int NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
 	}
 	return db.Exec(ddl).Error
 }

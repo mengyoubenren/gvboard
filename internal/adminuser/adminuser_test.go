@@ -133,6 +133,59 @@ func ids(rows []ListRow) []int64 {
 	return out
 }
 
+func TestListSortBySubscription(t *testing.T) {
+	eachDriver(t, func(t *testing.T, e *env) {
+		ctx := context.Background()
+		now := time.Now().Unix()
+		a, aSub := e.user(t, "a@x.com")
+		b, bSub := e.user(t, "b@y.com")
+		c, cSub := e.user(t, "c@x.com")
+		d, _ := e.user(t, "d@x.com")
+		e.DB.Model(aSub).Updates(map[string]any{"u": gb, "transfer_enable": 50 * gb, "expired_at": now + 100})
+		e.DB.Model(bSub).Updates(map[string]any{"d": 5 * gb, "transfer_enable": 10 * gb, "expired_at": nil})
+		e.DB.Model(cSub).Updates(map[string]any{"transfer_enable": 0, "expired_at": now + 10})
+		e.DB.Where("user_id = ?", d.ID).Delete(&model.Subscription{}) // 没有主订阅
+		var cSub2 *model.Subscription
+		e.DB.Transaction(func(tx *gorm.DB) error {
+			var err error
+			cSub2, err = e.Subscriptions.Create(tx, subscription.NewSubscription{UserID: c.ID, Name: "第二", IgnoreLimit: true})
+			return err
+		})
+		for id, n := range map[int64]int{aSub.ID: 1, cSub.ID: 1, cSub2.ID: 2} {
+			if err := e.cache.SetJSON(ctx, e.cache.KeyOf(cache.KeyAliveIP, id), map[string]any{"alive_ip": n}, time.Minute); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		check := func(sort, dir string, want []int64, f ...Filter) {
+			t.Helper()
+			res, err := e.List(ctx, Query{Sort: sort, SortType: dir, Filter: f}, "")
+			if err != nil {
+				t.Fatalf("%s %s：%v", sort, dir, err)
+			}
+			if fmt.Sprint(ids(res.Data)) != fmt.Sprint(want) || res.Total != int64(len(want)) {
+				t.Fatalf("%s %s 期望 %v，实际 %v（total %d）", sort, dir, want, ids(res.Data), res.Total)
+			}
+		}
+		check("used", "DESC", []int64{b.ID, a.ID, c.ID, d.ID})
+		check("used", "ASC", []int64{d.ID, c.ID, a.ID, b.ID})
+		check("transfer_enable", "ASC", []int64{d.ID, c.ID, b.ID, a.ID})
+		check("expired_at", "DESC", []int64{b.ID, a.ID, c.ID, d.ID}) // 长期有效最晚，没有主订阅最早
+		check("alive_ip", "DESC", []int64{c.ID, a.ID, d.ID, b.ID})   // c 两个订阅共 3 台；b、d 都为 0 时按 ID
+		check("alive_ip", "ASC", []int64{b.ID, d.ID, a.ID, c.ID})
+		check("alive_ip", "DESC", []int64{c.ID, a.ID, d.ID}, Filter{"email", "模糊", "x.com"})
+
+		res, err := e.List(ctx, Query{Sort: "alive_ip", Page: Page{Current: 2}}, "")
+		if err != nil || res.Total != 4 || len(res.Data) != 0 {
+			t.Fatalf("设备数排序翻页错误：%+v %v", res, err)
+		}
+		res, _ = e.List(ctx, Query{Sort: "alive_ip", Filter: []Filter{{"id", "=", fmt.Sprint(c.ID)}}}, "")
+		if len(res.Data) != 1 || res.Data[0].AliveIP != 3 || res.Data[0].Primary == nil {
+			t.Fatalf("设备数排序时列表行错误：%+v", res.Data)
+		}
+	})
+}
+
 func TestListAndFilter(t *testing.T) {
 	eachDriver(t, func(t *testing.T, e *env) {
 		ctx := context.Background()

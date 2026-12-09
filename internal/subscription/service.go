@@ -192,6 +192,32 @@ func (s *Service) AliveIP(ctx context.Context, subID int64) (int64, error) {
 	return v.AliveIP, nil
 }
 
+// AliveIPs 一批订阅的在线设备数（没有在线设备的不在结果中），按 500 个一批 MGET。
+func (s *Service) AliveIPs(ctx context.Context, subIDs []int64) (map[int64]int64, error) {
+	const chunk = 500
+	out := map[int64]int64{}
+	for i := 0; i < len(subIDs); i += chunk {
+		batch := subIDs[i:min(i+chunk, len(subIDs))]
+		keys := make([]string, len(batch))
+		for j, id := range batch {
+			keys[j] = s.Cache.KeyOf(cache.KeyAliveIP, id)
+		}
+		vals, err := s.Cache.MGet(ctx, keys...).Result()
+		if err != nil {
+			return nil, err
+		}
+		for j, v := range vals {
+			var c struct {
+				AliveIP int64 `json:"alive_ip"`
+			}
+			if str, ok := v.(string); ok && json.Unmarshal([]byte(str), &c) == nil && c.AliveIP > 0 {
+				out[batch[j]] = c.AliveIP
+			}
+		}
+	}
+	return out, nil
+}
+
 // AliveDevice 订阅在某个节点上的在线 IP（节点上报，单元 10）。
 type AliveDevice struct {
 	Node     string `json:"node"` // 节点类型 + 节点 ID，如 vmess3

@@ -68,6 +68,8 @@ const filterFields = computed<FilterField[]>(() => [
 const filter = ref<Filter[]>([])
 const keyword = ref('')
 const sort = ref<SortState | null>(null)
+// 列名与后端排序字段不同的列：流量、到期时间按主订阅，设备数按全部订阅在线数之和
+const sortKeys: Record<string, string> = { transfer: 'transfer_enable', device: 'alive_ip' }
 
 function filters(): Filter[] {
   const f = [...filter.value]
@@ -76,7 +78,7 @@ function filters(): Filter[] {
 }
 
 const { rows, loading, pager, load, reload, setPage, setPageSize } = usePaged<UserRow>(async (current, page_size) => {
-  const s = sort.value ? { sort: sort.value.key, sort_type: sort.value.order } : {}
+  const s = sort.value ? { sort: sortKeys[sort.value.key] ?? sort.value.key, sort_type: sort.value.order } : {}
   const r = await admin.post<PageResult<UserRow>>('/users/query', { current, page_size, filter: filters(), ...s })
   return { rows: r.data || [], total: r.total }
 })
@@ -102,10 +104,10 @@ const columns: Column[] = [
   { key: 'banned', title: '状态' },
   { key: 'plan', title: '订阅' },
   { key: 'group', title: '权限组' },
-  { key: 'used', title: '已用(G)', align: 'right' },
-  { key: 'transfer', title: '流量(G)', align: 'right' },
-  { key: 'device', title: '设备数', align: 'center' },
-  { key: 'expired_at', title: '到期时间' },
+  { key: 'used', title: '已用(G)', sortable: true, align: 'right' },
+  { key: 'transfer', title: '流量(G)', sortable: true, align: 'right' },
+  { key: 'device', title: '设备数', sortable: true, align: 'center' },
+  { key: 'expired_at', title: '到期时间', sortable: true },
   { key: 'balance', title: '余额', sortable: true, align: 'right' },
   { key: 'commission_balance', title: '佣金', sortable: true, align: 'right' },
   { key: 'created_at', title: '加入时间', sortable: true },

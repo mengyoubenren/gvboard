@@ -1,7 +1,7 @@
 # 推送 v* 标签时：测试 → 构建前端 → 交叉编译 → 发布 GitHub Release
 #   git tag v1.0.0
 #   git push origin v1.0.0
-# 版本说明取自 .github/release-notes/{标签}.md（需在打标签前提交），没有该文件时使用 GitHub 自动生成的说明。
+# 版本说明取自 CHANGELOG.md 中的 “## {标签}” 一段（需在打标签前提交），没有该段时使用 GitHub 自动生成的说明。
 # 也可在 Actions 页手动运行（只构建、不发布），用于检查构建是否正常。
 name: release
 
@@ -117,8 +117,9 @@ jobs:
         id: notes
         if: github.ref_type == 'tag'
         run: |
-          f=".github/release-notes/${GITHUB_REF_NAME}.md"
-          if [ -f "$f" ]; then echo "path=$f" >> "$GITHUB_OUTPUT"; else echo "未找到 $f，使用自动生成的说明"; fi
+          f="$RUNNER_TEMP/release-notes.md"
+          awk -v h="## ${GITHUB_REF_NAME}" '$0 == h { on = 1; next } on && /^## / { exit } on' CHANGELOG.md | sed 's/^##/#/' > "$f"
+          if grep -q '[^[:space:]]' "$f"; then echo "path=$f" >> "$GITHUB_OUTPUT"; else echo "CHANGELOG.md 中没有 ${GITHUB_REF_NAME}，使用自动生成的说明"; fi
 
       - name: 发布 Release
         if: github.ref_type == 'tag'

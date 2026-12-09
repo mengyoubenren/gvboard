@@ -24,6 +24,7 @@ func TestIsRetryable(t *testing.T) {
 	}{
 		{&mysql.MySQLError{Number: 1213}, true},
 		{&mysql.MySQLError{Number: 1205}, true},
+		{&mysql.MySQLError{Number: 1020}, true},
 		{&mysql.MySQLError{Number: 1062}, false},
 		{&pgconn.PgError{Code: "40001"}, true},
 		{&pgconn.PgError{Code: "40P01"}, true},

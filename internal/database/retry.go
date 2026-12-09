@@ -16,11 +16,12 @@ import (
 )
 
 // IsRetryable 判断错误是否为可重做整个事务的并发冲突：
-// MySQL 死锁（1213）、锁等待超时（1205）；PostgreSQL 序列化失败（40001）、死锁（40P01）。
+// MySQL 死锁（1213）、锁等待超时（1205）；MariaDB 并发读写冲突 ER_CHECKREAD（1020）；
+// PostgreSQL 序列化失败（40001）、死锁（40P01）。
 func IsRetryable(err error) bool {
 	var me *mysql.MySQLError
 	if errors.As(err, &me) {
-		return me.Number == 1213 || me.Number == 1205
+		return me.Number == 1213 || me.Number == 1205 || me.Number == 1020
 	}
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) {

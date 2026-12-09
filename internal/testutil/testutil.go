@@ -64,7 +64,10 @@ func DB(t testing.TB, driver string) *gorm.DB {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { admin.Exec("DROP DATABASE " + name) })
-		if db, err = gorm.Open(mysql.Open(strings.Replace(dsn, "/?", "/"+name+"?", 1)), cfg); err != nil {
+		if db, err = gorm.Open(mysql.New(mysql.Config{
+			DSN:                  strings.Replace(dsn, "/?", "/"+name+"?", 1),
+			DisableWithReturning: true,
+		}), cfg); err != nil {
 			t.Fatal(err)
 		}
 	case config.DriverPostgres:

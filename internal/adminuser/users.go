@@ -1,6 +1,7 @@
 package adminuser
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -84,24 +85,50 @@ func (s *Service) Filtered(ctx context.Context, filters []Filter) (*gorm.DB, err
 	return s.filtered(ctx, filters)
 }
 
+// primarySort 按主订阅字段排序（与列表显示一致，决策 D95）。没有主订阅的账号取 -1 排在最小一侧；
+// 到期时间为空表示长期有效，按最晚处理。用 MAX 防止异常数据中有多个主订阅。
+var primarySort = map[string]string{
+	"used":            "MAX(s.u + s.d)",
+	"transfer_enable": "MAX(s.transfer_enable)",
+	"expired_at":      "MAX(COALESCE(s.expired_at, 253402300799))",
+}
+
+// sortAliveIP 按在线设备数（全部订阅之和）排序：在线数在 Redis 中，只能取出全部符合条件的账号后在内存中排序分页。
+const sortAliveIP = "alive_ip"
+
 // List 用户列表。
 func (s *Service) List(ctx context.Context, in Query, baseURL string) (*PageResult[ListRow], error) {
 	q, err := s.filtered(ctx, in.Filter)
 	if err != nil {
 		return nil, err
 	}
-	var total int64
-	if err := q.Count(&total).Error; err != nil {
-		return nil, err
-	}
 	offset, limit := in.Page.normalize()
-	var users []model.User
 	desc := !strings.EqualFold(in.SortType, "ASC")
-	err = q.Order(clause.OrderByColumn{Column: clause.Column{Name: sortColumn(in.Sort)}, Desc: desc}).
-		Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Desc: desc}).
-		Offset(offset).Limit(limit).Find(&users).Error
-	if err != nil {
-		return nil, err
+	var users []model.User
+	var total int64
+	if in.Sort == sortAliveIP {
+		users, total, err = s.listByAliveIP(ctx, in.Filter, desc, offset, limit)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if err := q.Count(&total).Error; err != nil {
+			return nil, err
+		}
+		if expr, ok := primarySort[in.Sort]; ok {
+			dir := " ASC"
+			if desc {
+				dir = " DESC"
+			}
+			q = q.Order("COALESCE((SELECT " + expr + " FROM v2_subscription s WHERE s.user_id = v2_user.id AND s.is_primary = 1), -1)" + dir)
+		} else {
+			q = q.Order(clause.OrderByColumn{Column: clause.Column{Name: sortColumn(in.Sort)}, Desc: desc})
+		}
+		err = q.Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Desc: desc}).
+			Offset(offset).Limit(limit).Find(&users).Error
+		if err != nil {
+			return nil, err
+		}
 	}
 	ids := make([]int64, len(users))
 	for i := range users {
@@ -125,6 +152,69 @@ func (s *Service) List(ctx context.Context, in Query, baseURL string) (*PageResu
 		out = append(out, row)
 	}
 	return &PageResult[ListRow]{Data: out, Total: total}, nil
+}
+
+// listByAliveIP 取出符合筛选条件的全部账号，按全部订阅的在线设备数之和排序（相同时按 ID），返回当前页。
+func (s *Service) listByAliveIP(ctx context.Context, filters []Filter, desc bool, offset, limit int) ([]model.User, int64, error) {
+	q, err := s.filtered(ctx, filters)
+	if err != nil {
+		return nil, 0, err
+	}
+	var ids []int64
+	if err := q.Pluck("id", &ids).Error; err != nil {
+		return nil, 0, err
+	}
+	sub, err := s.filtered(ctx, filters)
+	if err != nil {
+		return nil, 0, err
+	}
+	var subs []struct{ ID, UserID int64 }
+	if err := s.DB.WithContext(ctx).Model(&model.Subscription{}).Select("id", "user_id").
+		Where("user_id IN (?)", sub.Select("id")).Find(&subs).Error; err != nil {
+		return nil, 0, err
+	}
+	subIDs := make([]int64, len(subs))
+	for i := range subs {
+		subIDs[i] = subs[i].ID
+	}
+	alive, err := s.Subscriptions.AliveIPs(ctx, subIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	count := map[int64]int64{}
+	for _, x := range subs {
+		count[x.UserID] += alive[x.ID]
+	}
+	slices.SortFunc(ids, func(a, b int64) int {
+		c := cmp.Compare(count[a], count[b])
+		if c == 0 {
+			c = cmp.Compare(a, b)
+		}
+		if desc {
+			return -c
+		}
+		return c
+	})
+	total := int64(len(ids))
+	page := ids[min(offset, len(ids)):min(offset+limit, len(ids))]
+	if len(page) == 0 {
+		return nil, total, nil
+	}
+	var found []model.User
+	if err := s.DB.WithContext(ctx).Where("id IN ?", page).Find(&found).Error; err != nil {
+		return nil, 0, err
+	}
+	byID := make(map[int64]model.User, len(found))
+	for _, u := range found {
+		byID[u.ID] = u
+	}
+	users := make([]model.User, 0, len(page))
+	for _, id := range page {
+		if u, ok := byID[id]; ok {
+			users = append(users, u)
+		}
+	}
+	return users, total, nil
 }
 
 // subsOf 一批用户的订阅（主订阅在前），附套餐名、在线设备数与订阅链接。
