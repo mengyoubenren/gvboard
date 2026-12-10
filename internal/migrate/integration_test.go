@@ -219,6 +219,19 @@ func TestMigrateOriginalMySQL(t *testing.T) {
 		t.Errorf("应执行全部迁移步骤: %v", rep.AppliedSteps)
 	}
 	assertMigrated(t, db)
+	m := New(db, config.DriverMySQL)
+	for _, tc := range []struct {
+		table, index string
+		want         bool
+	}{
+		{"v2_stat_user", "server_rate", false},
+		{"v2_order", "idx_status_created", true},
+		{"v2_user", "idx_created", true},
+	} {
+		if ok, err := m.indexExists(db, tc.table, tc.index); err != nil || ok != tc.want {
+			t.Errorf("%s.%s 存在=%v，期望 %v（%v）", tc.table, tc.index, ok, tc.want, err)
+		}
+	}
 	if !strings.Contains(strings.Join(rep.AddedColumns, ","), "v2_ticket.subscription_id") {
 		t.Errorf("应为 v2_ticket 新增 subscription_id: %v", rep.AddedColumns)
 	}
@@ -380,3 +393,44 @@ func TestMigrateAuditRuleAlertPostgres(t *testing.T) { testAuditRuleAlert(t, con
 func TestMigrateDropIdxGroupMySQL(t *testing.T) { testDropIdxGroup(t, config.DriverMySQL) }
 
 func TestMigrateDropIdxGroupPostgres(t *testing.T) { testDropIdxGroup(t, config.DriverPostgres) }
+
+// testQueryIndexes 升级时删除 v2_stat_user.server_rate，并为订单与用户表补建查询索引。
+func testQueryIndexes(t *testing.T, driver string) {
+	db := openTestDB(t, driver)
+	runMigrate(t, db, driver)
+	m := New(db, driver)
+	if ok, err := m.indexExists(db, "v2_stat_user", "server_rate"); err != nil || ok {
+		t.Fatalf("全新安装不应建立 v2_stat_user.server_rate: %v %v", ok, err)
+	}
+	if err := db.Exec(CreateIndexSQL(driver, "v2_stat_user", Index{Name: "server_rate", Cols: []string{"server_rate"}})).Error; err != nil {
+		t.Fatal(err)
+	}
+	added := []struct{ table, index string }{
+		{"v2_order", "idx_status_created"},
+		{"v2_order", "idx_created"},
+		{"v2_order", "idx_paid"},
+		{"v2_user", "idx_created"},
+	}
+	for _, a := range added {
+		if _, err := m.dropIndexIfExists(db, a.table, a.index); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Exec(`DELETE FROM v2_gvb_migration WHERE id = '2026121001_stat_user_drop_server_rate'`)
+	rep := runMigrate(t, db, driver)
+	if len(rep.CreatedIndexes) != len(added) {
+		t.Errorf("应补建 %d 个索引，实际 %v", len(added), rep.CreatedIndexes)
+	}
+	for _, a := range added {
+		if ok, err := m.indexExists(db, a.table, a.index); err != nil || !ok {
+			t.Errorf("%s.%s 应已建立: %v %v", a.table, a.index, ok, err)
+		}
+	}
+	if ok, err := m.indexExists(db, "v2_stat_user", "server_rate"); err != nil || ok {
+		t.Errorf("v2_stat_user.server_rate 应已删除: %v %v", ok, err)
+	}
+}
+
+func TestMigrateQueryIndexesMySQL(t *testing.T) { testQueryIndexes(t, config.DriverMySQL) }
+
+func TestMigrateQueryIndexesPostgres(t *testing.T) { testQueryIndexes(t, config.DriverPostgres) }

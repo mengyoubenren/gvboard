@@ -177,6 +177,10 @@ func Schema() []Table {
 			idx("idx_user", "user_id"),
 			idx("idx_user_status", "user_id", "status"),
 			Index{Name: "idx_subscription", Cols: []string{"subscription_id"}, Ensure: true},
+			// 每分钟订单检查、仪表盘收入与每日统计（决策 D96）
+			Index{Name: "idx_status_created", Cols: []string{"status", "created_at"}, Ensure: true},
+			Index{Name: "idx_created", Cols: []string{"created_at"}, Ensure: true},
+			Index{Name: "idx_paid", Cols: []string{"paid_at"}, Ensure: true},
 		),
 		table("v2_payment", []Column{
 			col("uuid", "char(32)"),
@@ -328,8 +332,7 @@ func Schema() []Table {
 		},
 			idx("user_id", "user_id"),
 			idx("record_at", "record_at"),
-			idx("server_rate", "server_rate"),
-			// 多订阅后按订阅汇总，原唯一索引 server_rate_user_id_record_at 由迁移步骤删除。
+			// 多订阅后按订阅汇总，原唯一索引 server_rate_user_id_record_at 与原索引 server_rate 由迁移步骤删除。
 			Index{Name: "uniq_rate_sub_record", Cols: []string{"server_rate", "subscription_id", "record_at"}, Unique: true, Ensure: true},
 			Index{Name: "idx_subscription", Cols: []string{"subscription_id"}, Ensure: true},
 		),
@@ -385,6 +388,7 @@ func Schema() []Table {
 			Index{Name: "idx_invite_user", Cols: []string{"invite_user_id"}, Ensure: true},
 			Index{Name: "idx_telegram", Cols: []string{"telegram_id"}, Ensure: true},
 			Index{Name: "idx_banned", Cols: []string{"banned"}, Ensure: true},
+			Index{Name: "idx_created", Cols: []string{"created_at"}, Ensure: true},
 		),
 
 		// ===== Gvboard 新增表 =====

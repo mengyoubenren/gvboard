@@ -50,7 +50,21 @@ func Steps() []Step {
 			Description: "已有的封禁审计规则打开 Telegram 告警（保持升级前封禁即通知的行为）",
 			Run:         stepAuditRuleAlertBan,
 		},
+		{
+			ID:          "2026121001_stat_user_drop_server_rate",
+			Description: "删除 v2_stat_user 的 server_rate 单列索引（查询用不上，只增加流量统计的写入开销）",
+			Run:         stepDropStatUserServerRate,
+		},
 	}
+}
+
+// stepDropStatUserServerRate 倍率只有少数几种取值，单列索引不会被查询使用；该表每次节点上报都批量写入（决策 D96）。
+func stepDropStatUserServerRate(ctx context.Context, m *Migrator) error {
+	dropped, err := m.dropIndexIfExists(m.db.WithContext(ctx), "v2_stat_user", "server_rate")
+	if dropped {
+		m.report.Notices = append(m.report.Notices, "已删除 v2_stat_user 索引 server_rate")
+	}
+	return err
 }
 
 // stepAuditRuleAlertBan 告警改为规则开关后，已有封禁规则默认打开（决策 D92）。
