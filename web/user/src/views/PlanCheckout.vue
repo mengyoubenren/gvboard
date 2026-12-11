@@ -143,9 +143,10 @@ onMounted(async () => {
     const q = route.query.sub
     if (q !== undefined) target.value = Number(q) || 0
     else {
-      // 默认作用于尚未购买套餐的主订阅，避免首次购买时多出一个订阅
+      // 默认作用于主订阅（与原项目一致）；主订阅为其他套餐且不允许更换套餐时无法下单，改为新开订阅
       const primary = subs.value.find((s) => s.is_primary)
-      target.value = primary && !primary.plan ? primary.id : 0
+      target.value = primary ? primary.id : 0
+      if (changing.value && biz.value && !biz.value.plan_change) target.value = 0
     }
     const want = route.query.period as Period | undefined
     if (want && periods.value.some((x) => x.value === want)) period.value = want
