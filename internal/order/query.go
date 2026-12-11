@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 )
 
 // activeCounts 各套餐的有效订阅数（未到期或长期有效），用于套餐容量（决策 D22）。
@@ -93,7 +94,7 @@ type PlanBrief struct {
 	Name string `json:"name"`
 }
 
-// OrderView 用户端看到的订单，不含内部 ID、邀请人、佣金与支付平台单号。
+// OrderView 用户端看到的订单，不含内部 ID、邀请人、佣金与支付平台单号。SubscriptionID 为对外编号（pubid）。
 type OrderView struct {
 	TradeNo        string     `json:"trade_no"`
 	PlanID         int64      `json:"plan_id"`
@@ -115,7 +116,7 @@ type OrderView struct {
 
 func orderView(o *model.Order, plans map[int64]string) OrderView {
 	v := OrderView{
-		TradeNo: o.TradeNo, PlanID: o.PlanID, SubscriptionID: o.SubscriptionID, Type: o.Type, Period: o.Period,
+		TradeNo: o.TradeNo, PlanID: o.PlanID, SubscriptionID: pubid.EncodePtr(pubid.Subscription, o.SubscriptionID), Type: o.Type, Period: o.Period,
 		TotalAmount: o.TotalAmount, HandlingAmount: o.HandlingAmount, DiscountAmount: o.DiscountAmount,
 		SurplusAmount: o.SurplusAmount, RefundAmount: o.RefundAmount, BalanceAmount: o.BalanceAmount,
 		Status: o.Status, PaidAt: o.PaidAt, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,

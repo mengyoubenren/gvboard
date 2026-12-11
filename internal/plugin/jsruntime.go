@@ -30,6 +30,7 @@ import (
 	"go.uber.org/zap"
 
 	"gvboard/internal/hook"
+	"gvboard/internal/pubid"
 	sdk "gvboard/pkg/plugin"
 )
 
@@ -848,6 +849,14 @@ func (vm *jsVM) install() error {
 		},
 		"extend": func(call goja.FunctionCall) goja.Value {
 			return result(d.Extend(vm.context(), call.Argument(0).ToInteger(), vm.integer(call.Argument(1))))
+		},
+		// 用户端不显示订阅的数据库 ID：返回给用户前用 publicId 转换，用户传入的编号用 realId 还原（无效时为 0）。
+		"publicId": func(call goja.FunctionCall) goja.Value {
+			return vm.rt.ToValue(pubid.Encode(pubid.Subscription, call.Argument(0).ToInteger()))
+		},
+		"realId": func(call goja.FunctionCall) goja.Value {
+			id, _ := pubid.Decode(pubid.Subscription, call.Argument(0).ToInteger())
+			return vm.rt.ToValue(id)
 		},
 	}); err != nil {
 		return err

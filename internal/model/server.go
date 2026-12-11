@@ -16,6 +16,7 @@ const (
 type ServerGroup struct {
 	ID        int64  `gorm:"column:id;primaryKey" json:"id"`
 	Name      string `gorm:"column:name" json:"name"`
+	Sort      int    `gorm:"column:sort" json:"sort"` // Gvboard 新增（决策 D98）
 	CreatedAt int64  `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt int64  `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }
@@ -29,6 +30,7 @@ type ServerRoute struct {
 	Match       string  `gorm:"column:match" json:"match"`
 	Action      string  `gorm:"column:action" json:"action"`
 	ActionValue *string `gorm:"column:action_value" json:"action_value"`
+	Sort        int     `gorm:"column:sort" json:"sort"` // Gvboard 新增（决策 D98）
 	CreatedAt   int64   `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt   int64   `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }

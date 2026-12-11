@@ -354,6 +354,13 @@ export const configGroups: ConfigGroup[] = [
         kind: 'clients',
         help: '按平台展示在用户端，同一平台可添加多个客户端。图标留空时使用平台预置图标。',
       },
+      {
+        key: 'order_client_ua',
+        label: '客户端 UA',
+        kind: 'textarea',
+        help: '每行一条“名称=UA 关键字”，关键字不区分大小写。下单请求的 UA 包含关键字时，管理员收款通知的来源显示为“客户端（名称）”，否则显示下单的前端域名。',
+        placeholder: 'Clash Verge=clash-verge\nShadowrocket=Shadowrocket',
+      },
     ],
   },
   {

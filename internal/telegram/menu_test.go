@@ -11,6 +11,7 @@ import (
 
 	"gvboard/internal/model"
 	"gvboard/internal/order"
+	"gvboard/internal/subscription"
 )
 
 func callbackUpdate(from int64, data string) Update {
@@ -277,8 +278,12 @@ func TestBuyFlow(t *testing.T) {
 			t.Fatalf("套餐详情错误：%s %v", text, rows)
 		}
 		_, rows = e.shown(t, 9201, "per:"+pid+":0:month_price")
-		if findButton(rows, "新开订阅") == nil || findButton(rows, subName(sub)) == nil {
-			t.Fatalf("应可选择新开或已有订阅：%v", rows)
+		names, err := subscription.Names(ctx, e.DB, u.ID, "订阅")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if findButton(rows, "新开订阅") == nil || findButton(rows, "🔄 "+names[sub.ID]) == nil || findButton(rows, "#"+sid) != nil {
+			t.Fatalf("应可选择新开或已有订阅，且不显示订阅 ID：%v", rows)
 		}
 		text, rows = e.shown(t, 9201, "dr:"+pid+":"+sid+":month_price")
 		wantContains(t, text, "价格：¥10", "余额抵扣：¥2", "应付：¥8")

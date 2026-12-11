@@ -187,11 +187,12 @@ func (s *Service) cmdTraffic(ctx context.Context, c *Context) error {
 		Order("is_primary DESC").Order("id").Find(&subs).Error; err != nil {
 		return err
 	}
+	names := s.subNames(ctx, c, u.ID)
 	var b strings.Builder
 	b.WriteString("🚥 " + esc(c.T("Traffic usage", nil)) + "\n" + separator)
 	for i := range subs {
 		sub := &subs[i]
-		b.WriteString("\n\n<b>" + esc(subName(sub)) + "</b>\n")
+		b.WriteString("\n\n<b>" + esc(subLabel(c, names, sub)) + "</b>\n")
 		b.WriteString(c.T("telegram.traffic", i18n.Params{
 			"total":  "<code>" + util.TrafficConvert(sub.TransferEnable) + "</code>",
 			"upload": "<code>" + util.TrafficConvert(sub.U) + "</code>",
@@ -202,11 +203,28 @@ func (s *Service) cmdTraffic(ctx context.Context, c *Context) error {
 	return c.Reply(ctx, b.String(), nil)
 }
 
-func subName(sub *model.Subscription) string {
+// subNames 用户全部订阅的显示名称（subscription.DisplayNames，与用户端一致），不显示数据库 ID。
+func (s *Service) subNames(ctx context.Context, c *Context, userID int64) map[int64]string {
+	names, err := subscription.Names(ctx, s.DB, userID, c.T("subscription.default_name", nil))
+	if err != nil {
+		return map[int64]string{}
+	}
+	return names
+}
+
+// subName 单个订阅的显示名称。
+func (s *Service) subName(ctx context.Context, c *Context, sub *model.Subscription) string {
+	return subLabel(c, s.subNames(ctx, c, sub.UserID), sub)
+}
+
+func subLabel(c *Context, names map[int64]string, sub *model.Subscription) string {
+	if v := names[sub.ID]; v != "" {
+		return v
+	}
 	if sub.Name != "" {
 		return sub.Name
 	}
-	return "#" + strconv.FormatInt(sub.ID, 10)
+	return c.T("subscription.default_name", nil)
 }
 
 func (s *Service) cmdLatestURL(ctx context.Context, c *Context) error {

@@ -16,6 +16,7 @@ import (
 
 	"gvboard/internal/cache"
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	"gvboard/internal/setting"
 	"gvboard/internal/util"
 )
@@ -100,9 +101,10 @@ func (l *Linker) oneTimeToken(ctx context.Context, token string) (string, error)
 	return v, nil
 }
 
-// TOTPToken 时效 token：base64url("订阅ID:HMAC-SHA1(时间片, 订阅token)")，与原项目算法一致。
+// TOTPToken 时效 token：base64url("订阅编号:HMAC-SHA1(时间片, 订阅token)")，签名算法与原项目一致；
+// 订阅编号为对外编号（pubid，决策 D99），不暴露数据库 ID。
 func TOTPToken(subID int64, token string, expireMinutes int64, now time.Time) string {
-	return util.Base64EncodeURLSafe([]byte(fmt.Sprintf("%d:%s", subID, TOTPHash(token, expireMinutes, now))))
+	return util.Base64EncodeURLSafe([]byte(fmt.Sprintf("%d:%s", pubid.Encode(pubid.Subscription, subID), TOTPHash(token, expireMinutes, now))))
 }
 
 // TOTPStep 时效 token 的有效秒数（show_subscribe_expire 分钟，未设置时 5 分钟）。

@@ -25,9 +25,12 @@ type NodeMachine struct {
 	UpdateID      int64  `gorm:"column:update_id" json:"update_id"`
 	UpdateError   string `gorm:"column:update_error" json:"update_error"`
 	// NodeErrors 节点机上报的被跳过节点（端口冲突、启动失败），JSON 数组 [{node_id, error}]，没有时为空（决策 D90）。
-	NodeErrors JSON  `gorm:"column:node_errors" json:"-"`
-	CreatedAt  int64 `gorm:"column:created_at;autoCreateTime" json:"created_at"`
-	UpdatedAt  int64 `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+	NodeErrors JSON `gorm:"column:node_errors" json:"-"`
+	// Sort 管理端列表顺序；Remark 管理员备注，只在管理端显示（决策 D98）。
+	Sort      int    `gorm:"column:sort" json:"sort"`
+	Remark    string `gorm:"column:remark" json:"remark"`
+	CreatedAt int64  `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt int64  `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }
 
 func (NodeMachine) TableName() string { return "v2_node_machine" }

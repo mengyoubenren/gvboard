@@ -157,13 +157,6 @@ func (s *Service) NotifyUser(ctx context.Context, userID int64, kind NotifyKind,
 	s.Send(ctx, *u.TelegramID, build(s.userLocale(p)))
 }
 
-// OnPaid 支付回调确认收款：通知管理员（原项目）与下单用户（D51）。
-func (s *Service) OnPaid(ctx context.Context, o *model.Order) {
-	params := i18n.Params{"amount": money(o.TotalAmount), "trade_no": "<code>" + esc(o.TradeNo) + "</code>"}
-	s.NotifyAdmins(ctx, TopicOrder, false, func(locale string) string { return s.T(locale, "telegram.paid_admin", params) })
-	s.NotifyUser(ctx, o.UserID, NotifyOrder, func(locale string) string { return s.T(locale, "telegram.paid_user", params) })
-}
-
 // cancelledPaidTTL 同一订单的重复回调在该时间内只通知一次。
 const cancelledPaidTTL = 24 * time.Hour
 

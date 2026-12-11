@@ -12,6 +12,7 @@ import (
 	"gvboard/internal/cache"
 	"gvboard/internal/mail"
 	"gvboard/internal/model"
+	"gvboard/internal/subscription"
 	"gvboard/internal/telegram"
 )
 
@@ -80,7 +81,7 @@ func (s *Service) Remind(ctx context.Context) (*RemindResult, error) {
 // sendRemind 发送一个订阅的提醒邮件与 Telegram 提醒。
 func (s *Service) sendRemind(ctx context.Context, row remindRow, tpl, subjectKey, tgKey string) {
 	name := s.Settings.String("app_name")
-	sub := subName(&row.Subscription)
+	sub := s.subName(ctx, &row.Subscription)
 	err := s.Mail.Dispatch(ctx, mail.Payload{
 		Email:        row.Email,
 		Subject:      s.tr("", subjectKey, map[string]any{"app_name": name}),
@@ -109,12 +110,21 @@ func (s *Service) sendRemind(ctx context.Context, row remindRow, tpl, subjectKey
 	})
 }
 
-// subName 订阅显示名称：未命名时为 #ID（与 Telegram 机器人一致）。
-func subName(sub *model.Subscription) string {
+// subName 订阅显示名称（subscription.DisplayNames，与用户端、Telegram 机器人一致），不显示数据库 ID。
+func (s *Service) subName(ctx context.Context, sub *model.Subscription) string {
+	fallback := s.tr("", "subscription.default_name", nil)
+	names, err := subscription.Names(ctx, s.DB, sub.UserID, fallback)
+	if err != nil {
+		s.log().Warn("读取订阅显示名称失败", zap.Int64("subscription_id", sub.ID), zap.Error(err))
+		names = nil
+	}
+	if v := names[sub.ID]; v != "" {
+		return v
+	}
 	if sub.Name != "" {
 		return sub.Name
 	}
-	return "#" + strconv.FormatInt(sub.ID, 10)
+	return fallback
 }
 
 // flow 流量显示为 GB，保留两位小数。

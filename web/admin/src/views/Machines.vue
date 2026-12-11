@@ -15,6 +15,7 @@ import StatusBadge from '../components/common/StatusBadge.vue'
 import { admin } from '../api'
 import { confirm, message, run } from '../ui'
 import { useList } from '../paged'
+import { moveItem } from '../helpers'
 import type { NodeMachine, ServerRow, V2nodeRelease } from '../types'
 
 const installScript = 'https://raw.githubusercontent.com/gunzi-666/v2node/gvboard/script/install.sh'
@@ -28,6 +29,7 @@ const panelURL = ref('')
 
 const cols: Column[] = [
   { key: 'name', title: '名称' },
+  { key: 'remark', title: '备注' },
   { key: 'status', title: '状态' },
   { key: 'server_ids', title: '运行的节点' },
   { key: 'host', title: '服务器' },
@@ -47,11 +49,12 @@ interface Form {
   server_ids: number[]
   audit_ids: number[]
   log_level: string
+  remark: string
 }
 const show = ref(false)
 const saving = ref(false)
 const editing = ref<NodeMachine | null>(null)
-const form = ref<Form>({ name: '', server_ids: [], audit_ids: [], log_level: 'info' })
+const form = ref<Form>({ name: '', server_ids: [], audit_ids: [], log_level: 'info', remark: '' })
 // 已属于其他节点机的节点不可选
 const serverOptions = computed(() => {
   const used = new Set(list.rows.value.filter((m) => m.id !== editing.value?.id).flatMap((m) => m.server_ids))
@@ -62,9 +65,15 @@ const auditOptions = computed(() => serverOptions.value.filter((o) => form.value
 function open(m: NodeMachine | null) {
   editing.value = m
   form.value = m
-    ? { name: m.name, server_ids: [...m.server_ids], audit_ids: [...m.audit_ids], log_level: m.log_level || 'info' }
-    : { name: '', server_ids: [], audit_ids: [], log_level: 'info' }
+    ? { name: m.name, server_ids: [...m.server_ids], audit_ids: [...m.audit_ids], log_level: m.log_level || 'info', remark: m.remark || '' }
+    : { name: '', server_ids: [], audit_ids: [], log_level: 'info', remark: '' }
   show.value = true
+}
+
+async function reorder(from: number, to: number) {
+  const rows = moveItem(list.rows.value, from, to)
+  list.rows.value = rows
+  if (!(await run(() => admin.post('/machines/sort', { ids: rows.map((m) => m.id) })))) list.load()
 }
 function setServers(v: (string | number)[]) {
   form.value.server_ids = v.map(Number)
@@ -225,8 +234,12 @@ onMounted(async () => {
       <Button @click="open(null)"><PlusIcon />添加节点机</Button>
     </div>
 
-    <DataTable v-model:selected="selected" selectable :columns="cols" :rows="list.rows.value" :loading="list.loading.value">
+    <DataTable v-model:selected="selected" selectable draggable :columns="cols" :rows="list.rows.value" :loading="list.loading.value" @reorder="reorder">
       <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
+      <template #cell-remark="{ row }">
+        <div v-if="row.remark" class="line-clamp-2 max-w-48 text-xs break-all whitespace-pre-line text-muted-foreground" :title="row.remark">{{ row.remark }}</div>
+        <span v-else class="text-xs text-muted-foreground">-</span>
+      </template>
       <template #cell-status="{ row }">
         <StatusBadge :tone="status(row).tone">{{ status(row).label }}</StatusBadge>
         <div v-if="status(row).label === '等待接入'" class="mt-0.5 text-xs whitespace-nowrap text-muted-foreground" :title="`${formatTime(row.enroll_expires_at)} 前有效`">
@@ -289,6 +302,9 @@ onMounted(async () => {
           </FormItem>
           <FormItem label="日志级别">
             <SelectBox :model-value="form.log_level" :options="logLevels" @update:model-value="(v) => (form.log_level = String(v))" />
+          </FormItem>
+          <FormItem label="备注" help="只在管理端显示，如线路、到期时间、服务商">
+            <Textarea v-model="form.remark" rows="2" maxlength="255" placeholder="选填" />
           </FormItem>
         </div>
         <DialogFooter>

@@ -21,6 +21,7 @@ import (
 	"gvboard/internal/config"
 	"gvboard/internal/httpx"
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
 	"gvboard/internal/setting"
 	"gvboard/internal/subscription"
@@ -392,11 +393,21 @@ func testHTTP(t *testing.T, s *Service) {
 	if w := do("PUT", "/api/t1/user/subscriptions/abc", `{"name":"x"}`, token); w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("非法订阅 ID 应返回 422，实际 %d", w.Code)
 	}
-	if w := do("PUT", "/api/t1/user/subscriptions/999999", `{"name":"x"}`, token); w.Code != http.StatusNotFound {
-		t.Errorf("不存在的订阅应返回 404，实际 %d", w.Code)
+	pub := pubid.Encode(pubid.Subscription, primary.ID)
+	if list.Data[0].ID != pub {
+		t.Errorf("订阅列表应输出订阅编号: %d", list.Data[0].ID)
 	}
-	if w := do("PUT", "/api/t1/user/subscriptions/"+itoa(primary.ID), `{"name":"手机"}`, token); w.Code != 200 {
+	for _, id := range []int64{999999, primary.ID, 1 << 33} {
+		if w := do("PUT", "/api/t1/user/subscriptions/"+itoa(id), `{"name":"x"}`, token); w.Code != http.StatusNotFound {
+			t.Errorf("不存在的订阅编号 %d 应返回 404，实际 %d %s", id, w.Code, w.Body)
+		}
+	}
+	if w := do("PUT", "/api/t1/user/subscriptions/"+itoa(pub), `{"name":"手机"}`, token); w.Code != 200 {
 		t.Errorf("修改订阅失败: %d %s", w.Code, w.Body)
+	}
+	if w := do("GET", "/api/t1/user/subscriptions/"+itoa(pub), "", token); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), `"id":`+itoa(pub)) || !strings.Contains(w.Body.String(), `"display_name":"手机"`) {
+		t.Errorf("订阅详情应输出订阅编号与显示名称: %d %s", w.Code, w.Body)
 	}
 	if w := do("GET", "/api/t1/user/info", "", token); w.Code != 200 || !strings.Contains(w.Body.String(), `"email":"h@x.com"`) {
 		t.Errorf("用户信息接口不正确: %d %s", w.Code, w.Body)

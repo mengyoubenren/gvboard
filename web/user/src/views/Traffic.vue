@@ -48,7 +48,7 @@ async function load() {
 
 function subLabel(r: { subscription_id: number | null }) {
   const s = subs.value.find((x) => x.id === r.subscription_id)
-  return s ? subName(s) : r.subscription_id ? `#${r.subscription_id}` : '-'
+  return s ? subName(s) : r.subscription_id ? t('sub.deleted') : '-'
 }
 
 const otherColumns = computed(() => [

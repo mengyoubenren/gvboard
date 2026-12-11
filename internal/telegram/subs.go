@@ -31,13 +31,14 @@ func (s *Service) cbSubs(ctx context.Context, c *Context) error {
 	}
 	kb := &InlineKeyboard{}
 	now := s.nowTime().Unix()
+	names := s.subNames(ctx, c, u.ID)
 	for i := range subs {
 		sub := &subs[i]
 		icon := "🟢 "
 		if !subscription.Available(sub, now) {
 			icon = "⚪ "
 		}
-		kb.Rows = append(kb.Rows, row(btn(icon+subName(sub)+" · "+util.TrafficConvert(sub.TransferEnable-sub.U-sub.D),
+		kb.Rows = append(kb.Rows, row(btn(icon+subLabel(c, names, sub)+" · "+util.TrafficConvert(sub.TransferEnable-sub.U-sub.D),
 			cbSub+":"+strconv.FormatInt(sub.ID, 10))))
 	}
 	kb.Rows = append(kb.Rows, c.back(cbMenu))
@@ -78,7 +79,7 @@ func (s *Service) cbSub(ctx context.Context, c *Context) error {
 	if sub.DeviceLimit != nil && *sub.DeviceLimit > 0 {
 		device = strconv.FormatInt(*sub.DeviceLimit, 10)
 	}
-	text := "📦 <b>" + esc(subName(sub)) + "</b>\n" + separator + "\n" + c.T("telegram.subscription", i18n.Params{
+	text := "📦 <b>" + esc(s.subName(ctx, c, sub)) + "</b>\n" + separator + "\n" + c.T("telegram.subscription", i18n.Params{
 		"plan":    "<code>" + esc(plan) + "</code>",
 		"status":  esc(status),
 		"total":   "<code>" + util.TrafficConvert(sub.TransferEnable) + "</code>",
@@ -125,7 +126,7 @@ func (s *Service) cbSubReset(ctx context.Context, c *Context) error {
 		return err
 	}
 	ids := strconv.FormatInt(sub.ID, 10)
-	return c.Show(ctx, "♻️ "+esc(c.T("Reset the subscription link of :name? The old link and node connections will stop working immediately.", i18n.Params{"name": subName(sub)})),
+	return c.Show(ctx, "♻️ "+esc(c.T("Reset the subscription link of :name? The old link and node connections will stop working immediately.", i18n.Params{"name": s.subName(ctx, c, sub)})),
 		&InlineKeyboard{Rows: [][]InlineButton{
 			row(btn("✅ "+c.T("Confirm", nil), cbSubReset2+":"+ids), btn(c.T("Cancel", nil), cbSub+":"+ids)),
 		}})

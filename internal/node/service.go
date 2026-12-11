@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"gvboard/internal/cache"
+	"gvboard/internal/database"
 	"gvboard/internal/httpx"
 	"gvboard/internal/model"
 	"gvboard/internal/setting"
@@ -77,7 +78,7 @@ type Group struct {
 func (s *Service) Groups(ctx context.Context) ([]Group, error) {
 	db := s.db(ctx)
 	var groups []model.ServerGroup
-	if err := db.Order("id").Find(&groups).Error; err != nil {
+	if err := db.Order("sort").Order("id").Find(&groups).Error; err != nil {
 		return nil, err
 	}
 	type row struct {
@@ -118,6 +119,10 @@ func (s *Service) SaveGroup(ctx context.Context, id int64, name string) (*model.
 	db := s.db(ctx)
 	g := model.ServerGroup{Name: name}
 	if id == 0 {
+		var err error
+		if g.Sort, err = database.NextSort(db, &model.ServerGroup{}); err != nil {
+			return nil, err
+		}
 		return &g, db.Create(&g).Error
 	}
 	if err := db.Take(&g, id).Error; err != nil {
@@ -165,6 +170,15 @@ func (s *Service) DeleteGroup(ctx context.Context, id int64) error {
 	return db.Delete(&g).Error
 }
 
+// SortGroups 按给定顺序保存权限组排序（决策 D98）。
+func (s *Service) SortGroups(ctx context.Context, ids []int64) error {
+	ok, err := database.SortByIDs(s.db(ctx), &model.ServerGroup{}, ids)
+	if err == nil && !ok {
+		return errGroupNotExist
+	}
+	return err
+}
+
 // ---------- 路由规则 ----------
 
 // Route 路由规则，match 为数组时解析后返回。
@@ -174,14 +188,16 @@ type Route struct {
 	Match       any     `json:"match"`
 	Action      string  `json:"action"`
 	ActionValue *string `json:"action_value"`
+	Sort        int     `json:"sort"`
 	CreatedAt   int64   `json:"created_at"`
 	UpdatedAt   int64   `json:"updated_at"`
 }
 
-// Routes 路由规则列表（对应原项目 server/route/fetch）。
+// Routes 路由规则列表（对应原项目 server/route/fetch），按管理端排序。
+// 下发给节点的顺序仍以节点中 route_id 的顺序为准。
 func (s *Service) Routes(ctx context.Context) ([]Route, error) {
 	var rows []model.ServerRoute
-	if err := s.db(ctx).Order("id").Find(&rows).Error; err != nil {
+	if err := s.db(ctx).Order("sort").Order("id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]Route, 0, len(rows))
@@ -195,7 +211,7 @@ func (s *Service) Routes(ctx context.Context) ([]Route, error) {
 			}
 		}
 		out = append(out, Route{ID: r.ID, Remarks: r.Remarks, Match: match, Action: r.Action,
-			ActionValue: r.ActionValue, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
+			ActionValue: r.ActionValue, Sort: r.Sort, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil
 }
@@ -247,6 +263,10 @@ func (s *Service) SaveRoute(ctx context.Context, id int64, in RouteInput) error 
 	r := model.ServerRoute{Remarks: in.Remarks, Match: string(b), Action: in.Action, ActionValue: in.ActionValue}
 	db := s.db(ctx)
 	if id == 0 {
+		var err error
+		if r.Sort, err = database.NextSort(db, &model.ServerRoute{}); err != nil {
+			return err
+		}
 		return db.Create(&r).Error
 	}
 	var n int64
@@ -270,6 +290,15 @@ func (s *Service) DeleteRoute(ctx context.Context, id int64) error {
 		return errRouteNotExist
 	}
 	return nil
+}
+
+// SortRoutes 按给定顺序保存路由规则排序（决策 D98）。
+func (s *Service) SortRoutes(ctx context.Context, ids []int64) error {
+	ok, err := database.SortByIDs(s.db(ctx), &model.ServerRoute{}, ids)
+	if err == nil && !ok {
+		return errRouteNotExist
+	}
+	return err
 }
 
 // ---------- 节点 ----------

@@ -29,10 +29,12 @@ type Module struct {
 //	POST   servers/groups                  新建权限组
 //	PUT    servers/groups/:id              修改权限组
 //	DELETE servers/groups/:id              删除权限组
+//	POST   servers/groups/sort             权限组排序，{"ids": [...]}
 //	GET    servers/routes                  路由规则列表
 //	POST   servers/routes                  新建路由规则
 //	PUT    servers/routes/:id              修改路由规则
 //	DELETE servers/routes/:id              删除路由规则
+//	POST   servers/routes/sort             路由规则排序，{"ids": [...]}
 //	POST   servers/:type                   新建节点
 //	PUT    servers/:type/:id               修改节点
 //	DELETE servers/:type/:id               删除节点
@@ -46,10 +48,12 @@ func (m *Module) Register(r *server.Router) {
 	a.POST("/servers/groups", m.saveGroup)
 	a.PUT("/servers/groups/:id", m.saveGroup)
 	a.DELETE("/servers/groups/:id", m.deleteGroup)
+	a.POST("/servers/groups/sort", m.sortGroups)
 	a.GET("/servers/routes", m.routes)
 	a.POST("/servers/routes", m.saveRoute)
 	a.PUT("/servers/routes/:id", m.saveRoute)
 	a.DELETE("/servers/routes/:id", m.deleteRoute)
+	a.POST("/servers/routes/sort", m.sortRoutes)
 	a.POST("/servers/:type", m.save)
 	a.PUT("/servers/:type/:id", m.save)
 	a.DELETE("/servers/:type/:id", m.delete)
@@ -134,6 +138,27 @@ func (m *Module) deleteGroup(c *gin.Context) {
 		return
 	}
 	respond(c, true, m.Svc.DeleteGroup(c.Request.Context(), id))
+}
+
+// sortIDs 读取排序请求 {"ids": [...]}。
+func sortIDs(c *gin.Context) ([]int64, bool) {
+	var in struct {
+		IDs []int64 `json:"ids"`
+	}
+	ok := bind(c, &in)
+	return in.IDs, ok
+}
+
+func (m *Module) sortGroups(c *gin.Context) {
+	if ids, ok := sortIDs(c); ok {
+		respond(c, true, m.Svc.SortGroups(c.Request.Context(), ids))
+	}
+}
+
+func (m *Module) sortRoutes(c *gin.Context) {
+	if ids, ok := sortIDs(c); ok {
+		respond(c, true, m.Svc.SortRoutes(c.Request.Context(), ids))
+	}
 }
 
 func (m *Module) routes(c *gin.Context) {

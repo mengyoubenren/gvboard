@@ -516,8 +516,8 @@ func TestTicketNotifications(t *testing.T) {
 		}
 
 		// 收款通知
-		e.OnPaid(ctx, &model.Order{UserID: user.ID, TradeNo: "T<1>", TotalAmount: 1050})
-		wantContains(t, e.api.last(2001), "💰成功收款 10.5 元", "<code>T&lt;1&gt;</code>")
+		e.paid(t, &model.Order{UserID: user.ID, TradeNo: "T<1>", TotalAmount: 1050})
+		wantContains(t, e.api.last(2001), "💰 成功收款 10.5 元", "<code>T&lt;1&gt;</code>")
 		wantContains(t, e.api.last(4001), "✅ 订单支付成功")
 		if len(e.api.messages(3001)) != 0 {
 			t.Fatal("收款通知只发给管理员")
@@ -552,16 +552,16 @@ func TestAdminTopicGroup(t *testing.T) {
 		}
 
 		// 未设置群组：私聊管理员，测试发送报错
-		e.OnPaid(ctx, &model.Order{UserID: buyer.ID, TradeNo: "G1", TotalAmount: 100})
-		wantContains(t, e.api.last(2101), "💰成功收款 1 元")
+		e.paid(t, &model.Order{UserID: buyer.ID, TradeNo: "G1", TotalAmount: 100})
+		wantContains(t, e.api.last(2101), "💰 成功收款 1 元")
 		if err := e.TestTopic(ctx, TopicOrder); err != errNoAdminGroup {
 			t.Fatalf("未设置群组应报错：%v", err)
 		}
 
 		e.set(t, map[string]any{"telegram_admin_chat_id": "-1001234", "telegram_topic_order": 11, "telegram_topic_alert": 33})
 		e.api.reset()
-		e.OnPaid(ctx, &model.Order{UserID: buyer.ID, TradeNo: "G2", TotalAmount: 100})
-		wantContains(t, e.api.last(-1001234), "💰成功收款 1 元", "G2")
+		e.paid(t, &model.Order{UserID: buyer.ID, TradeNo: "G2", TotalAmount: 100})
+		wantContains(t, e.api.last(-1001234), "💰 成功收款 1 元", "G2")
 		if threadOf(-1001234) != 11 || len(e.api.messages(2101)) != 0 {
 			t.Fatal("设置群组后只发到群组的订单话题")
 		}

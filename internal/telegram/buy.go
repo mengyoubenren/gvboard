@@ -46,13 +46,18 @@ var periods = []struct{ key, label string }{
 }
 
 func periodLabel(c *Context, p string) string {
+	return periodName(func(k string) string { return c.T(k, nil) }, p)
+}
+
+// periodName 周期的显示文案，t 翻译文案键。
+func periodName(t func(string) string, p string) string {
 	for _, v := range periods {
 		if v.key == p {
-			return c.T(v.label, nil)
+			return t(v.label)
 		}
 	}
 	if p == order.PeriodDeposit {
-		return c.T("Deposit", nil)
+		return t("Deposit")
 	}
 	return p
 }
@@ -178,8 +183,9 @@ func (s *Service) cbPeriod(ctx context.Context, c *Context) error {
 	if period != order.PeriodReset {
 		kb.Rows = append(kb.Rows, row(btn("🆕 "+c.T("New subscription", nil), cbDraft+":"+pid+":0:"+period)))
 	}
+	names := s.subNames(ctx, c, u.ID)
 	for i := range subs {
-		kb.Rows = append(kb.Rows, row(btn("🔄 "+subName(&subs[i]), cbDraft+":"+pid+":"+strconv.FormatInt(subs[i].ID, 10)+":"+period)))
+		kb.Rows = append(kb.Rows, row(btn("🔄 "+subLabel(c, names, &subs[i]), cbDraft+":"+pid+":"+strconv.FormatInt(subs[i].ID, 10)+":"+period)))
 	}
 	kb.Rows = append(kb.Rows, c.back(cbPlan+":"+pid+":0"))
 	return c.Show(ctx, "🛒 "+esc(c.T("Buy for a new subscription, or renew / change the plan of an existing subscription?", nil)), kb)
@@ -267,7 +273,7 @@ func (s *Service) renderDraft(ctx context.Context, c *Context, u *model.User, d 
 		if err != nil {
 			return "", nil, err
 		}
-		target = subName(sub)
+		target = s.subName(ctx, c, sub)
 	}
 	var b strings.Builder
 	b.WriteString("🧾 <b>" + esc(c.T("Confirm order", nil)) + "</b>\n" + separator + "\n")
@@ -381,6 +387,7 @@ func (s *Service) cbConfirm(ctx context.Context, c *Context) error {
 	}
 	tradeNo, err := s.Orders.Create(ctx, u.ID, order.CreateInput{
 		PlanID: d.PlanID, Period: d.Period, CouponCode: d.Coupon, SubscriptionID: d.SubID,
+		Source: order.SourceTelegram,
 	})
 	if err != nil {
 		return err

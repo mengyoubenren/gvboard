@@ -157,6 +157,7 @@ export interface Giftcard {
 export interface ServerGroup {
   id: number
   name: string
+  sort?: number
   user_count?: number
   server_count?: number
 }
@@ -164,6 +165,7 @@ export interface ServerGroup {
 export interface ServerRoute {
   id: number
   remarks: string
+  sort?: number
   match: string[] | string
   action: string
   action_value: string | null
@@ -405,6 +407,8 @@ export interface AuditLogDetail {
 export interface NodeMachine {
   id: number
   name: string
+  remark: string
+  sort: number
   server_ids: number[]
   audit_ids: number[]
   log_level: string

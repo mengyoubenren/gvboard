@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"gvboard/internal/hook"
 	"gvboard/internal/httpx"
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	"gvboard/internal/setting"
 	"gvboard/internal/util"
 )
@@ -58,10 +60,12 @@ type PlanBrief struct {
 	Name string `json:"name"`
 }
 
-// View 用户端看到的订阅。
+// View 用户端看到的订阅。ID 为对外编号（pubid，决策 D99），不是数据库 ID。
 type View struct {
-	ID             int64      `json:"id"`
-	Name           string     `json:"name"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// DisplayName 显示名称：有备注时为备注，否则为套餐名（同套餐多个时带序号），没有套餐时为空（见 DisplayNames）。
+	DisplayName    string     `json:"display_name"`
 	IsPrimary      bool       `json:"is_primary"`
 	Plan           *PlanBrief `json:"plan"`
 	TransferEnable int64      `json:"transfer_enable"`
@@ -91,15 +95,78 @@ func (s *Service) List(ctx context.Context, userID int64, baseURL string) ([]Vie
 	if err != nil {
 		return nil, err
 	}
+	names := DisplayNames(subs, plans, "")
 	out := make([]View, 0, len(subs))
 	for i := range subs {
 		v, err := s.view(ctx, &subs[i], plans[deref(subs[i].PlanID)], baseURL)
 		if err != nil {
 			return nil, err
 		}
+		v.DisplayName = names[subs[i].ID]
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// DisplayNames 订阅的显示名称（决策 D99），subs 须为同一用户的全部订阅，plans 为其套餐。
+// 有备注时用备注；否则用套餐名，同一用户有多个未备注的同套餐订阅时按创建顺序为“套餐名”“套餐名 (2)”…；
+// 没有套餐时用 fallback（同样编号）。不显示数据库 ID，避免暴露全站订阅数量。
+func DisplayNames(subs []model.Subscription, plans map[int64]*model.Plan, fallback string) map[int64]string {
+	sorted := slices.Clone(subs)
+	slices.SortFunc(sorted, func(a, b model.Subscription) int { return cmp.Compare(a.ID, b.ID) })
+	out := make(map[int64]string, len(sorted))
+	seen := map[string]int{}
+	for _, sub := range sorted {
+		if sub.Name != "" {
+			out[sub.ID] = sub.Name
+			continue
+		}
+		base := fallback
+		if p := plans[deref(sub.PlanID)]; sub.PlanID != nil && p != nil {
+			base = p.Name
+		}
+		seen[base]++
+		if n := seen[base]; n > 1 {
+			if base == "" {
+				out[sub.ID] = fmt.Sprintf("(%d)", n)
+			} else {
+				out[sub.ID] = fmt.Sprintf("%s (%d)", base, n)
+			}
+		} else {
+			out[sub.ID] = base
+		}
+	}
+	return out
+}
+
+// Names 用户全部订阅的显示名称（见 DisplayNames）。
+func (s *Service) Names(ctx context.Context, userID int64, fallback string) (map[int64]string, error) {
+	return Names(ctx, s.DB, userID, fallback)
+}
+
+// Names 同 Service.Names，供没有 Service 的调用方使用。
+func Names(ctx context.Context, db *gorm.DB, userID int64, fallback string) (map[int64]string, error) {
+	var subs []model.Subscription
+	if err := db.WithContext(ctx).Select("id", "name", "plan_id").Where("user_id = ?", userID).Find(&subs).Error; err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for _, sub := range subs {
+		if sub.PlanID != nil {
+			ids = append(ids, *sub.PlanID)
+		}
+	}
+	plans := map[int64]*model.Plan{}
+	if len(ids) > 0 {
+		var list []model.Plan
+		if err := db.WithContext(ctx).Select("id", "name").Where("id IN ?", ids).Find(&list).Error; err != nil {
+			return nil, err
+		}
+		for i := range list {
+			plans[list[i].ID] = &list[i]
+		}
+	}
+	return DisplayNames(subs, plans, fallback), nil
 }
 
 // Get 用户的指定订阅，不属于该用户时返回 ErrNotFound。
@@ -113,7 +180,15 @@ func (s *Service) Get(ctx context.Context, userID, id int64, baseURL string) (*V
 		return nil, err
 	}
 	v, err := s.view(ctx, sub, plans[deref(sub.PlanID)], baseURL)
-	return &v, err
+	if err != nil {
+		return nil, err
+	}
+	names, err := s.Names(ctx, userID, "")
+	if err != nil {
+		return nil, err
+	}
+	v.DisplayName = names[sub.ID]
+	return &v, nil
 }
 
 // Find 读取属于 userID 的订阅。
@@ -167,7 +242,7 @@ func (s *Service) view(ctx context.Context, sub *model.Subscription, plan *model
 		return View{}, err
 	}
 	v := View{
-		ID: sub.ID, Name: sub.Name, IsPrimary: sub.IsPrimary == 1,
+		ID: pubid.Encode(pubid.Subscription, sub.ID), Name: sub.Name, IsPrimary: sub.IsPrimary == 1,
 		TransferEnable: sub.TransferEnable, U: sub.U, D: sub.D,
 		DeviceLimit: sub.DeviceLimit, SpeedLimit: sub.SpeedLimit, ExpiredAt: sub.ExpiredAt,
 		AutoRenewal: sub.AutoRenewal == 1, RemindExpire: sub.RemindExpire == 1, RemindTraffic: sub.RemindTraffic == 1,

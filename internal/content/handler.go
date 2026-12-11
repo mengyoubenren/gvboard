@@ -9,7 +9,9 @@ import (
 
 	"gvboard/internal/auth"
 	"gvboard/internal/httpx"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
+	"gvboard/internal/subscription"
 )
 
 // Module 公告与知识库路由。
@@ -141,7 +143,12 @@ func (m *Module) article(c *gin.Context) {
 			httpx.Fail(c, errInvalid)
 			return
 		}
-		subID = v
+		id, ok := pubid.Decode(pubid.Subscription, v)
+		if !ok {
+			httpx.Fail(c, subscription.ErrNotFound)
+			return
+		}
+		subID = id
 	}
 	locale := ""
 	if m.Locale != nil {

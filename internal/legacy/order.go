@@ -10,6 +10,7 @@ import (
 
 	"gvboard/internal/model"
 	"gvboard/internal/order"
+	"gvboard/internal/pubid"
 )
 
 var orderPeriods = []string{
@@ -38,6 +39,7 @@ func (m *Module) orderSave(c *gin.Context) {
 	ci := order.CreateInput{
 		PlanID: planID, Period: in.str("period"), CouponCode: in.str("coupon_code"),
 		DepositAmount: in.intOr("deposit_amount", 0),
+		Source:        order.RequestSource(c.Request, m.Settings.String("order_client_ua")),
 	}
 	if planID != 0 {
 		id, err := m.primaryID(c)
@@ -91,6 +93,7 @@ func (m *Module) orderDetail(c *gin.Context) {
 		m.fail(c, err)
 		return
 	}
+	o.SubscriptionID = pubid.EncodePtr(pubid.Subscription, o.SubscriptionID)
 	if o.PlanID == 0 {
 		bonus := order.DepositBonus(m.Settings.Strings("deposit_bounus"), o.TotalAmount)
 		get := o.TotalAmount + bonus
@@ -111,6 +114,9 @@ func (m *Module) orderDetail(c *gin.Context) {
 		if err := db.Where("id IN ? AND user_id = ?", []int64(o.SurplusOrderIDs), o.UserID).Find(&d.SurplusOrders).Error; err != nil {
 			m.fail(c, err)
 			return
+		}
+		for i := range d.SurplusOrders {
+			d.SurplusOrders[i].SubscriptionID = pubid.EncodePtr(pubid.Subscription, d.SurplusOrders[i].SubscriptionID)
 		}
 	}
 	ok(c, d)
@@ -152,6 +158,7 @@ func (m *Module) orderFetch(c *gin.Context) {
 	}
 	out := make([]orderItem, len(orders))
 	for i, o := range orders {
+		o.SubscriptionID = pubid.EncodePtr(pubid.Subscription, o.SubscriptionID)
 		out[i] = orderItem{Order: o, Plan: byID[o.PlanID]}
 	}
 	ok(c, out)

@@ -124,7 +124,8 @@ const m: Messages = {
   },
   sub: {
     primary: '기본 구독',
-    unnamed: '구독 #{id}',
+    unnamed: '구독',
+    deleted: '삭제된 구독',
     noPlan: '요금제 없음',
     traffic: '트래픽',
     used: '{total} 중 {used} 사용',

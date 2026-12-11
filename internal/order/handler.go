@@ -10,7 +10,9 @@ import (
 
 	"gvboard/internal/auth"
 	"gvboard/internal/httpx"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
+	"gvboard/internal/subscription"
 )
 
 // Module 套餐、订单、优惠券路由。
@@ -132,18 +134,36 @@ func (m *Module) orders(c *gin.Context) {
 	respond(c, v, err)
 }
 
-func (m *Module) create(c *gin.Context) {
+// bindCreate 读取下单参数，subscription_id 为对外编号（pubid），解码为数据库 ID。
+func bindCreate(c *gin.Context) (CreateInput, bool) {
 	var in CreateInput
 	if !bind(c, &in) {
+		return in, false
+	}
+	if in.SubscriptionID != 0 {
+		id, ok := pubid.Decode(pubid.Subscription, in.SubscriptionID)
+		if !ok {
+			httpx.Fail(c, subscription.ErrNotFound)
+			return in, false
+		}
+		in.SubscriptionID = id
+	}
+	return in, true
+}
+
+func (m *Module) create(c *gin.Context) {
+	in, ok := bindCreate(c)
+	if !ok {
 		return
 	}
+	in.Source = RequestSource(c.Request, m.Svc.Settings.String("order_client_ua"))
 	v, err := m.Svc.Create(c.Request.Context(), uid(c), in)
 	respond(c, v, err)
 }
 
 func (m *Module) preview(c *gin.Context) {
-	var in CreateInput
-	if !bind(c, &in) {
+	in, ok := bindCreate(c)
+	if !ok {
 		return
 	}
 	v, err := m.Svc.Preview(c.Request.Context(), uid(c), in)

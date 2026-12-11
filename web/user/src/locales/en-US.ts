@@ -124,7 +124,8 @@ const m: Messages = {
   },
   sub: {
     primary: 'Primary',
-    unnamed: 'Subscription #{id}',
+    unnamed: 'Subscription',
+    deleted: 'Deleted subscription',
     noPlan: 'No plan',
     traffic: 'Traffic',
     used: '{used} used of {total}',

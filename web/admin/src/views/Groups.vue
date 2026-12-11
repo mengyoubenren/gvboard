@@ -11,6 +11,7 @@ import { admin } from '../api'
 import { confirm, message, run } from '../ui'
 import { useList } from '../paged'
 import { invalidate } from '../refs'
+import { moveItem } from '../helpers'
 import type { ServerGroup } from '../types'
 
 const { rows, loading, load } = useList(() => admin.get<ServerGroup[]>('/servers/groups'))
@@ -50,6 +51,13 @@ async function submit() {
   }
 }
 
+async function reorder(from: number, to: number) {
+  const list = moveItem(rows.value, from, to)
+  rows.value = list
+  if (await run(() => admin.post('/servers/groups/sort', { ids: list.map((g) => g.id) }))) invalidate('groups')
+  else load()
+}
+
 async function remove(g: ServerGroup) {
   if (await confirm(`确定要删除权限组「${g.name}」吗？`, () => admin.del(`/servers/groups/${g.id}`), '删除成功')) {
     invalidate('groups')
@@ -62,12 +70,12 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader title="权限组管理" description="订阅与节点各自选择权限组，组相同的节点即可被该订阅使用。">
+    <PageHeader title="权限组管理" description="订阅与节点各自选择权限组，组相同的节点即可被该订阅使用。拖动行可调整顺序。">
       <Button variant="ghost" size="icon" :disabled="loading" @click="load"><RefreshCwIcon :class="loading ? 'animate-spin' : ''" /></Button>
       <Button @click="open(null)"><PlusIcon />添加权限组</Button>
     </PageHeader>
 
-    <DataTable :columns="columns" :rows="rows" :loading="loading">
+    <DataTable :columns="columns" :rows="rows" :loading="loading" draggable @reorder="reorder">
       <template #cell-id="{ row }"><span class="text-muted-foreground tabular-nums">{{ row.id }}</span></template>
       <template #cell-name="{ row }"><span class="font-medium">{{ row.name }}</span></template>
       <template #cell-user_count="{ row }"><span class="tabular-nums">{{ row.user_count ?? 0 }}</span></template>

@@ -23,6 +23,7 @@ import (
 	"go.uber.org/zap"
 
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	sdk "gvboard/pkg/plugin"
 )
 
@@ -121,6 +122,11 @@ func (Plugin) Setup(h sdk.Host) error {
 			sdk.Fail(c, http.StatusUnprocessableEntity, "请选择订阅")
 			return
 		}
+		subID, valid := pubid.Decode(pubid.Subscription, in.SubscriptionID)
+		if !valid {
+			sdk.Fail(c, http.StatusUnprocessableEntity, "请选择订阅")
+			return
+		}
 		ctx := c.Request.Context()
 		s, err := load(ctx, h)
 		if err != nil {
@@ -144,7 +150,7 @@ func (Plugin) Setup(h sdk.Host) error {
 			sdk.Fail(c, http.StatusTooManyRequests, "抽奖太频繁，请稍后再试")
 			return
 		}
-		res, err := draw(ctx, h, s, uid, in.SubscriptionID, in.Pay)
+		res, err := draw(ctx, h, s, uid, subID, in.Pay)
 		if err == nil && Cooldown > 0 {
 			_ = h.KV().Set(context.WithoutCancel(ctx), cdKey, "1", Cooldown)
 		}
@@ -173,6 +179,9 @@ func (Plugin) Setup(h sdk.Host) error {
 			sdk.Fail(c, http.StatusInternalServerError, "服务繁忙")
 			return
 		}
+		for i := range rows {
+			rows[i].SubscriptionID = pubid.Encode(pubid.Subscription, rows[i].SubscriptionID)
+		}
 		sdk.OK(c, gin.H{"data": rows, "total": total})
 	})
 	// 本月消耗流量抽奖的记录（流量明细页“其它扣除”），最多 500 条
@@ -181,7 +190,8 @@ func (Plugin) Setup(h sdk.Host) error {
 		q := h.DB().WithContext(c.Request.Context()).Model(&model.LuckyWheelLog{}).
 			Select("id", "subscription_id", "cost", "created_at").
 			Where("user_id = ? AND cost_type = ? AND created_at >= ?", sdk.CurrentUser(c).ID, CostTraffic, time.Date(y, mo, 1, 0, 0, 0, 0, time.Local).Unix())
-		if id, _ := strconv.ParseInt(c.Query("subscription_id"), 10, 64); id > 0 {
+		if v, _ := strconv.ParseInt(c.Query("subscription_id"), 10, 64); v > 0 {
+			id, _ := pubid.Decode(pubid.Subscription, v)
 			q = q.Where("subscription_id = ?", id)
 		}
 		rows := []model.LuckyWheelLog{}
@@ -191,7 +201,7 @@ func (Plugin) Setup(h sdk.Host) error {
 		}
 		out := make([]gin.H, 0, len(rows))
 		for _, l := range rows {
-			out = append(out, gin.H{"id": l.ID, "subscription_id": l.SubscriptionID, "bytes": l.Cost, "created_at": l.CreatedAt})
+			out = append(out, gin.H{"id": l.ID, "subscription_id": pubid.Encode(pubid.Subscription, l.SubscriptionID), "bytes": l.Cost, "created_at": l.CreatedAt})
 		}
 		sdk.OK(c, out)
 	})

@@ -35,7 +35,8 @@ type Module struct {
 //
 //	GET    machines              节点机列表
 //	POST   machines              新建，返回一次性接入码
-//	PUT    machines/:id          修改名称、节点、审计、日志级别
+//	PUT    machines/:id          修改名称、节点、审计、日志级别、备注
+//	POST   machines/sort         {"ids"} 保存列表顺序
 //	POST   machines/:id/enroll   重新生成接入码（同时吊销现有凭据）
 //	POST   machines/:id/revoke   吊销凭据
 //	DELETE machines/:id          删除
@@ -54,6 +55,7 @@ func (m *Module) Register(r *server.Router) {
 	a.GET("/machines", m.list)
 	a.GET("/machines/releases", m.releases)
 	a.POST("/machines/update", m.requestUpdate)
+	a.POST("/machines/sort", m.sort)
 	a.POST("/machines/:id/update/cancel", m.cancelUpdate)
 	a.POST("/machines", m.create)
 	a.PUT("/machines/:id", m.update)
@@ -164,6 +166,17 @@ func (m *Module) requestUpdate(c *gin.Context) {
 	}
 	n, err := m.Svc.RequestUpdate(c.Request.Context(), in.IDs, in.Version)
 	respond(c, n, err)
+}
+
+func (m *Module) sort(c *gin.Context) {
+	var in struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, errInvalid)
+		return
+	}
+	respond(c, true, m.Svc.Sort(c.Request.Context(), in.IDs))
 }
 
 func (m *Module) cancelUpdate(c *gin.Context) {

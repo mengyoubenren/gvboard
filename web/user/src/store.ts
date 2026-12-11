@@ -70,8 +70,9 @@ export function money(cents: number | null | undefined): string {
   return `${biz.value?.currency_symbol ?? '¥'}${formatMoney(cents)}`
 }
 
-export function subName(s: Pick<Subscription, 'id' | 'name'>): string {
-  return s.name || i18n.global.t('sub.unnamed', { id: s.id })
+/** 订阅显示名称：备注，否则为后端给出的套餐名（同套餐多个时带序号）；不显示订阅编号 */
+export function subName(s: Pick<Subscription, 'name' | 'display_name'>): string {
+  return s.name || s.display_name || i18n.global.t('sub.unnamed')
 }
 
 /** 与后端一致的“可用”判断 */
@@ -81,7 +82,7 @@ export function subAvailable(s: Subscription): boolean {
 
 export function subOptions(list: Subscription[] = subs.value) {
   return list.map((s) => ({
-    label: `${subName(s)}${s.plan ? ` · ${s.plan.name}` : ''}${s.is_primary ? ` (${i18n.global.t('sub.primary')})` : ''}`,
+    label: `${subName(s)}${s.name && s.plan ? ` · ${s.plan.name}` : ''}${s.is_primary ? ` (${i18n.global.t('sub.primary')})` : ''}`,
     value: s.id,
   }))
 }

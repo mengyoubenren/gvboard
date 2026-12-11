@@ -43,8 +43,10 @@ type Service struct {
 	Payer    Payer
 	// Hooks 插件事件与下单金额过滤器，可为 nil。
 	Hooks hook.Hooks
-	Log   *zap.Logger
-	Now   func() time.Time
+	// OnOpened 订单开通成功后调用（Telegram 管理员收款通知），可为 nil。
+	OnOpened func(ctx context.Context, o *model.Order)
+	Log      *zap.Logger
+	Now      func() time.Time
 }
 
 func (s *Service) now() time.Time {
@@ -105,6 +107,8 @@ type CreateInput struct {
 	SubscriptionID int64  `json:"subscription_id"`
 	// Immediate 同套餐续费时立即生效，其他订单类型忽略（决策 D68）。
 	Immediate bool `json:"immediate"`
+	// Source 下单来源，由服务端识别（见 RequestSource），不接受客户端传入。
+	Source string `json:"-"`
 }
 
 // Create 下单（对应原项目 user/order/save），返回订单号。校验顺序与原项目一致。
@@ -127,7 +131,7 @@ func (s *Service) Create(ctx context.Context, userID int64, in CreateInput) (str
 		} else if pending {
 			return errPending
 		}
-		o := &model.Order{UserID: userID, PlanID: in.PlanID, TradeNo: util.GenerateOrderNo()}
+		o := &model.Order{UserID: userID, PlanID: in.PlanID, TradeNo: util.GenerateOrderNo(), Source: truncateRunes(in.Source, 255)}
 		var items []hook.AmountItem
 		if in.PlanID == 0 {
 			if in.DepositAmount <= 0 {

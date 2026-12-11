@@ -124,7 +124,8 @@ const m: Messages = {
   },
   sub: {
     primary: '主訂閱',
-    unnamed: '訂閱 #{id}',
+    unnamed: '訂閱',
+    deleted: '已刪除的訂閱',
     noPlan: '未購買方案',
     traffic: '流量',
     used: '已用 {used} / 共 {total}',

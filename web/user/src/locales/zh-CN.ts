@@ -122,7 +122,8 @@ export default {
   },
   sub: {
     primary: '主订阅',
-    unnamed: '订阅 #{id}',
+    unnamed: '订阅',
+    deleted: '已删除的订阅',
     noPlan: '未购买套餐',
     traffic: '流量',
     used: '已用 {used} / 共 {total}',

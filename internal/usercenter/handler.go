@@ -10,6 +10,7 @@ import (
 
 	"gvboard/internal/auth"
 	"gvboard/internal/httpx"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
 	"gvboard/internal/setting"
 	"gvboard/internal/subscription"
@@ -89,6 +90,21 @@ func subID(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
 		httpx.Fail(c, errInvalidSubID)
+		return 0, false
+	}
+	return id, true
+}
+
+// userSubID 用户端路径中的订阅编号（pubid）解码为数据库 ID，无效编号按订阅不存在处理。
+func userSubID(c *gin.Context) (int64, bool) {
+	v, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		httpx.Fail(c, errInvalidSubID)
+		return 0, false
+	}
+	id, ok := pubid.Decode(pubid.Subscription, v)
+	if !ok {
+		httpx.Fail(c, subscription.ErrNotFound)
 		return 0, false
 	}
 	return id, true
@@ -196,7 +212,18 @@ func (m *Module) redeem(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
+	if in.SubscriptionID != 0 {
+		id, ok := pubid.Decode(pubid.Subscription, in.SubscriptionID)
+		if !ok {
+			httpx.Fail(c, subscription.ErrNotFound)
+			return
+		}
+		in.SubscriptionID = id
+	}
 	v, err := m.Svc.RedeemGiftcard(c.Request.Context(), uid(c), in)
+	if v != nil {
+		v.SubscriptionID = pubid.Encode(pubid.Subscription, v.SubscriptionID)
+	}
 	respond(c, v, err)
 }
 
@@ -206,7 +233,7 @@ func (m *Module) subscriptions(c *gin.Context) {
 }
 
 func (m *Module) subscription(c *gin.Context) {
-	id, ok := subID(c)
+	id, ok := userSubID(c)
 	if !ok {
 		return
 	}
@@ -215,7 +242,7 @@ func (m *Module) subscription(c *gin.Context) {
 }
 
 func (m *Module) updateSubscription(c *gin.Context) {
-	id, ok := subID(c)
+	id, ok := userSubID(c)
 	if !ok {
 		return
 	}
@@ -227,7 +254,7 @@ func (m *Module) updateSubscription(c *gin.Context) {
 }
 
 func (m *Module) resetSecurity(c *gin.Context) {
-	id, ok := subID(c)
+	id, ok := userSubID(c)
 	if !ok {
 		return
 	}
@@ -296,7 +323,7 @@ func (m *Module) adminDeleteGiftcard(c *gin.Context) {
 }
 
 func (m *Module) newPeriod(c *gin.Context) {
-	id, ok := subID(c)
+	id, ok := userSubID(c)
 	if !ok {
 		return
 	}

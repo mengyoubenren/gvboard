@@ -190,18 +190,11 @@ func (s *Service) UpdatePlanFlags(ctx context.Context, id int64, in PlanFlags) e
 
 // SortPlans 按给定顺序设置排序（对应原项目 admin/plan/sort）。
 func (s *Service) SortPlans(ctx context.Context, ids []int64) error {
-	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		for i, id := range ids {
-			res := tx.Model(&model.Plan{}).Where("id = ?", id).Update("sort", i+1)
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected == 0 {
-				return errAdminPlanNotExist
-			}
-		}
-		return nil
-	})
+	ok, err := database.SortByIDs(s.DB.WithContext(ctx), &model.Plan{}, ids)
+	if err == nil && !ok {
+		return errAdminPlanNotExist
+	}
+	return err
 }
 
 // ---------- 优惠券 ----------

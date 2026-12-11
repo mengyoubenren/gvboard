@@ -65,3 +65,52 @@ func validateClients(v any) error {
 	}
 	return nil
 }
+
+// ClientUA 识别客户端下单的规则，存放在设置 order_client_ua 中，每行一条“名称=UA 关键字”（决策 D97）。
+type ClientUA struct {
+	Name    string
+	Keyword string
+}
+
+const maxClientUA = 50
+
+// ParseClientUA 解析 order_client_ua，忽略空行；格式错误时返回出错的行号。
+func ParseClientUA(s string) ([]ClientUA, error) {
+	var out []ClientUA
+	for i, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		name, kw, ok := strings.Cut(line, "=")
+		name, kw = strings.TrimSpace(name), strings.TrimSpace(kw)
+		if !ok || name == "" || kw == "" {
+			return nil, fmt.Errorf("客户端 UA 第 %d 行格式应为“名称=UA 关键字”", i+1)
+		}
+		if utf8.RuneCountInString(name) > 32 || utf8.RuneCountInString(kw) > 128 {
+			return nil, fmt.Errorf("客户端 UA 第 %d 行的名称不能超过 32 个字符，关键字不能超过 128 个字符", i+1)
+		}
+		out = append(out, ClientUA{Name: name, Keyword: kw})
+	}
+	if len(out) > maxClientUA {
+		return nil, fmt.Errorf("客户端 UA 最多 %d 条", maxClientUA)
+	}
+	return out, nil
+}
+
+// MatchClientUA 返回 UA 命中的第一条规则的名称（不区分大小写），未命中时返回空。
+func MatchClientUA(rules []ClientUA, ua string) string {
+	ua = strings.ToLower(ua)
+	for _, r := range rules {
+		if strings.Contains(ua, strings.ToLower(r.Keyword)) {
+			return r.Name
+		}
+	}
+	return ""
+}
+
+func validateClientUA(v any) error {
+	s, _ := v.(string)
+	_, err := ParseClientUA(s)
+	return err
+}

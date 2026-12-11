@@ -10,7 +10,9 @@ import (
 
 	"gvboard/internal/auth"
 	"gvboard/internal/httpx"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
+	"gvboard/internal/subscription"
 )
 
 // defaultSubscribePath 未设置订阅路径时的订阅地址（与订阅链接生成一致）。
@@ -160,9 +162,14 @@ func (m *Module) appVersion(legacy bool) gin.HandlerFunc {
 var errInvalidSubID = httpx.Validation("Invalid parameters")
 
 func (m *Module) servers(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id <= 0 {
+	v, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || v <= 0 {
 		httpx.Fail(c, errInvalidSubID)
+		return
+	}
+	id, ok := pubid.Decode(pubid.Subscription, v)
+	if !ok {
+		httpx.Fail(c, subscription.ErrNotFound)
 		return
 	}
 	list, etag, err := m.Svc.UserServers(c.Request.Context(), auth.Current(c).ID, id)

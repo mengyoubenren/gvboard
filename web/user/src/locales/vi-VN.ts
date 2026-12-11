@@ -124,7 +124,8 @@ const m: Messages = {
   },
   sub: {
     primary: 'Gói chính',
-    unnamed: 'Gói #{id}',
+    unnamed: 'Gói',
+    deleted: 'Gói đã bị xóa',
     noPlan: 'Chưa mua gói',
     traffic: 'Lưu lượng',
     used: 'Đã dùng {used} / {total}',

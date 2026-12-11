@@ -33,7 +33,7 @@ const waiting = computed(() => {
 const subLabel = computed(() => {
   const sid = ticket.value?.subscription_id
   if (!sid) return ''
-  return subOptions(subs.value).find((o) => o.value === sid)?.label || `#${sid}`
+  return subOptions(subs.value).find((o) => o.value === sid)?.label || t('sub.deleted')
 })
 
 async function load() {

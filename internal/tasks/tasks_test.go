@@ -419,23 +419,27 @@ func TestRemind(t *testing.T) {
 		}
 		bySub := map[string]mail.Payload{}
 		for _, p := range e.mail.sent {
-			bySub[p.TemplateName+"|"+p.TemplateValue["subscription"].(string)] = p
+			bySub[p.TemplateName+"|"+p.Email+"|"+p.TemplateValue["subscription"].(string)] = p
 			if p.TemplateValue["name"] != "测试站" || p.TemplateValue["url"] != "https://x.com" {
 				t.Errorf("模板变量错误：%v", p.TemplateValue)
 			}
+			if strings.Contains(p.TemplateValue["subscription"].(string), "#") {
+				t.Errorf("提醒中的订阅名称不应包含订阅 ID：%v", p.TemplateValue)
+			}
 		}
-		pe := bySub[mail.TplRemindExpire+"|#"+fmt.Sprint(primary.ID)]
-		if pe.Email != "u@x.com" || pe.Subject != "[]The service in 测试站 is about to expire" {
+		// 未备注且没有套餐的订阅显示为“订阅”（测试翻译函数输出为 []键名）
+		pe := bySub[mail.TplRemindExpire+"|u@x.com|[]subscription.default_name"]
+		if pe.Email != "u@x.com" || pe.Subject != "[]The service in 测试站 is about to expire" || primary.ID == 0 {
 			t.Fatalf("到期提醒邮件错误：%+v", e.mail.sent)
 		}
-		if _, ok := bySub[mail.TplRemindExpire+"|#"+fmt.Sprint(other.ID)]; !ok {
+		if _, ok := bySub[mail.TplRemindExpire+"|o@x.com|[]subscription.default_name"]; !ok || other.ID == 0 {
 			t.Fatal("其他用户的到期提醒缺失")
 		}
-		pt := bySub[mail.TplRemindTraffic+"|家<里>"]
+		pt := bySub[mail.TplRemindTraffic+"|u@x.com|家<里>"]
 		if pt.Email != "u@x.com" || pt.Subject != "[]The traffic usage in 测试站 has reached 95%" {
 			t.Fatalf("流量提醒邮件错误：%+v", e.mail.sent)
 		}
-		if _, ok := bySub[mail.TplRemindTraffic+"|s8"]; !ok || forever.ID == 0 {
+		if _, ok := bySub[mail.TplRemindTraffic+"|u@x.com|s8"]; !ok || forever.ID == 0 {
 			t.Fatal("长期有效订阅的流量提醒缺失")
 		}
 

@@ -14,6 +14,7 @@ import (
 	"gvboard/internal/cache"
 	"gvboard/internal/httpx"
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	"gvboard/internal/setting"
 	"gvboard/internal/testutil"
 )
@@ -93,11 +94,12 @@ func testQueryAndLink(t *testing.T, s *Service) {
 	if err != nil || len(list) != 2 {
 		t.Fatalf("订阅列表不正确: %v %v", list, err)
 	}
-	if !list[0].IsPrimary || list[0].ID != primary.ID || list[0].Plan != nil || list[0].ResetDay != nil {
-		t.Errorf("主订阅应排在第一位且无套餐: %+v", list[0])
+	if !list[0].IsPrimary || list[0].ID != pubid.Encode(pubid.Subscription, primary.ID) || list[0].ID == primary.ID ||
+		list[0].Plan != nil || list[0].ResetDay != nil || list[0].DisplayName != "" {
+		t.Errorf("主订阅应排在第一位且无套餐，ID 为订阅编号: %+v", list[0])
 	}
 	sv := list[1]
-	if sv.Name != "第二个" || sv.Plan == nil || sv.Plan.Name != "月付" || sv.TransferEnable != 100*1073741824 ||
+	if sv.Name != "第二个" || sv.DisplayName != "第二个" || sv.Plan == nil || sv.Plan.Name != "月付" || sv.TransferEnable != 100*1073741824 ||
 		sv.AliveIP != 3 || sv.ResetDay == nil || !sv.RemindExpire || sv.AutoRenewal {
 		t.Errorf("第二个订阅信息不正确: %+v", sv)
 	}

@@ -770,7 +770,12 @@ func testAdminPlanCoupon(t *testing.T, e *env) {
 	if list, _ := e.AdminPlans(ctx); list[0].ID != p2.ID || list[1].Show != 1 {
 		t.Error("排序或显示开关不正确")
 	}
+	// 同一顺序在同一秒内再次保存（MySQL 影响行数为 0）不应报错
+	if err := e.SortPlans(ctx, []int64{p2.ID, p.ID}); err != nil {
+		t.Errorf("重复保存相同顺序应成功: %v", err)
+	}
 	wantErr(t, e.SortPlans(ctx, []int64{99999}), errAdminPlanNotExist)
+	wantErr(t, e.SortPlans(ctx, []int64{p.ID, p.ID}), errAdminPlanNotExist)
 	if err := e.DeletePlan(ctx, p2.ID); err != nil {
 		t.Errorf("没有订单和订阅的套餐应能删除: %v", err)
 	}

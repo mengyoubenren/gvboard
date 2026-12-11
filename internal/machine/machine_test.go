@@ -356,6 +356,27 @@ func testMachine(t *testing.T, driver string) {
 	if v := machineA(); v.UpdateVersion != "" || v.Version != target || v.UpdateID != 3 {
 		t.Fatalf("更新完成后状态不符: %+v", v)
 	}
+	// 备注与排序：新建排在最后，保存顺序后列表按新顺序，备注超长报错。
+	if b.Machine.Sort <= a.Machine.Sort {
+		t.Fatalf("新建节点机应排在最后: %d %d", a.Machine.Sort, b.Machine.Sort)
+	}
+	if v, err := svc.Update(ctx, b.Machine.ID, Input{Name: "B", ServerIDs: []int64{n3}, Remark: " 香港 IPLC，月底到期 "}); err != nil || v.Remark != "香港 IPLC，月底到期" {
+		t.Fatalf("修改备注失败: %+v %v", v, err)
+	}
+	if _, err := svc.Update(ctx, b.Machine.ID, Input{Name: "B", Remark: strings.Repeat("备", 256)}); err == nil {
+		t.Fatal("备注超过 255 个字符应报错")
+	}
+	for range 2 {
+		if err := svc.Sort(ctx, []int64{b.Machine.ID, a.Machine.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if list, _ := svc.List(ctx); len(list) != 2 || list[0].ID != b.Machine.ID || list[0].Remark != "香港 IPLC，月底到期" {
+		t.Fatalf("排序后列表不符: %+v", list)
+	}
+	if err := svc.Sort(ctx, []int64{99999}); err != errNotFound {
+		t.Fatalf("排序不存在的节点机应返回不存在: %v", err)
+	}
 	if err := svc.Revoke(ctx, a.Machine.ID); err != nil {
 		t.Fatal(err)
 	}

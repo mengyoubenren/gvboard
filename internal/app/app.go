@@ -19,6 +19,7 @@ import (
 	"gvboard/internal/i18n"
 	"gvboard/internal/logger"
 	"gvboard/internal/mail"
+	"gvboard/internal/pubid"
 	"gvboard/internal/queue"
 	"gvboard/internal/scheduler"
 	"gvboard/internal/setting"
@@ -131,6 +132,7 @@ func New(cfgPath string, opts ...Option) (*App, error) {
 		})
 		a.Auth = auth.New(a.DB, a.Cache, cfg.App.Key)
 	}
+	pubid.Init(cfg.App.Key)
 	return a, nil
 }
 

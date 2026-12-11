@@ -124,7 +124,8 @@ const m: Messages = {
   },
   sub: {
     primary: 'اشتراک اصلی',
-    unnamed: 'اشتراک #{id}',
+    unnamed: 'اشتراک',
+    deleted: 'اشتراک حذف‌شده',
     noPlan: 'بدون طرح',
     traffic: 'ترافیک',
     used: '{used} از {total} مصرف شده',

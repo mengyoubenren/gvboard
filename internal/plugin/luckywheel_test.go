@@ -19,12 +19,16 @@ import (
 	"gvboard/internal/auth"
 	"gvboard/internal/config"
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
 	sdk "gvboard/pkg/plugin"
 	"gvboard/plugins/luckywheel"
 )
 
 const wheelGB = int64(1073741824)
+
+// pid 用户端使用的订阅编号。
+func pid(id int64) int64 { return pubid.Encode(pubid.Subscription, id) }
 
 func TestLuckyWheel(t *testing.T) {
 	cooldown := luckywheel.Cooldown
@@ -176,12 +180,12 @@ func TestLuckyWheel(t *testing.T) {
 
 		type body = map[string]any
 		for name, id := range map[string]int64{"不存在": 99999, "他人": otherSub.ID, "已到期": expired.ID} {
-			if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": id}, nil); code != http.StatusBadRequest {
+			if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(id)}, nil); code != http.StatusBadRequest {
 				t.Errorf("%s订阅不能抽奖：%d", name, code)
 			}
 		}
 		var res luckywheel.Result
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID}, &res); code != http.StatusOK ||
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID)}, &res); code != http.StatusOK ||
 			res.Index != 0 || res.CostType != luckywheel.CostFree || !strings.Contains(res.Message, "1 GB") {
 			t.Fatalf("免费抽奖错误：%d %+v", code, res)
 		}
@@ -190,14 +194,14 @@ func TestLuckyWheel(t *testing.T) {
 		}
 
 		// 免费次数用完：需选择付费方式；余额不足
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID}, nil); code != http.StatusBadRequest {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID)}, nil); code != http.StatusBadRequest {
 			t.Fatalf("免费次数用完后未选付费方式应 400：%d", code)
 		}
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID, "pay": "balance"}, nil); code != http.StatusBadRequest {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID), "pay": "balance"}, nil); code != http.StatusBadRequest {
 			t.Fatalf("余额不足应 400：%d", code)
 		}
 		e.db.Model(&model.User{}).Where("id = ?", u.ID).Update("balance", 80)
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID, "pay": "balance"}, &res); code != http.StatusOK || res.CostType != luckywheel.CostBalance {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID), "pay": "balance"}, &res); code != http.StatusOK || res.CostType != luckywheel.CostBalance {
 			t.Fatalf("余额抽奖失败：%d %+v", code, res)
 		}
 		var after model.User
@@ -207,13 +211,13 @@ func TestLuckyWheel(t *testing.T) {
 		if after.Balance != 30 || len(logs) != 1 || logs[0].Amount != -50 || logs[0].Plugin != luckywheel.Code {
 			t.Fatalf("余额抽奖扣费错误：余额 %d %+v", after.Balance, logs)
 		}
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID, "pay": "traffic"}, &res); code != http.StatusOK || res.Cost != 100*1048576 {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID), "pay": "traffic"}, &res); code != http.StatusOK || res.Cost != 100*1048576 {
 			t.Fatalf("流量抽奖失败：%d %+v", code, res)
 		}
 		if s := sub(primary.ID); s.D != 100*1048576 || s.TransferEnable != 13*wheelGB || s.BonusTraffic != 3*wheelGB {
 			t.Fatalf("流量抽奖应计入已用流量：%+v", s)
 		}
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID, "pay": "traffic"}, nil); code != http.StatusBadRequest {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID), "pay": "traffic"}, nil); code != http.StatusBadRequest {
 			t.Fatalf("付费次数达到上限应 400：%d", code)
 		}
 		if code := do("GET", "plugin/lucky_wheel/info", nil, &info); code != http.StatusOK || info.FreeLeft != 0 || info.PaidLeft != 0 {
@@ -224,13 +228,13 @@ func TestLuckyWheel(t *testing.T) {
 		set.PaidDaily = 0
 		set.Prizes = []luckywheel.Prize{{Name: "1天", Type: luckywheel.PrizeDays, Value: 1, Weight: 1}, {Name: "谢谢", Type: luckywheel.PrizeNone, Weight: 0}}
 		admin("POST", "/settings", set, nil)
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": onetime.ID, "pay": "traffic"}, nil); code != http.StatusBadRequest {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(onetime.ID), "pay": "traffic"}, nil); code != http.StatusBadRequest {
 			t.Fatalf("一次性订阅不能抽到期时间奖品：%d", code)
 		}
 		if s := sub(onetime.ID); s.D != 0 {
 			t.Fatalf("抽奖失败不应扣流量：%+v", s)
 		}
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID, "pay": "traffic"}, &res); code != http.StatusOK {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID), "pay": "traffic"}, &res); code != http.StatusOK {
 			t.Fatalf("到期时间抽奖失败：%d", code)
 		}
 		if s := sub(primary.ID); *s.ExpiredAt != exp+86400 {
@@ -239,10 +243,10 @@ func TestLuckyWheel(t *testing.T) {
 
 		// 抽奖冷却：成功后 3 秒内再抽返回 429
 		luckywheel.Cooldown = 3 * time.Second
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID, "pay": "traffic"}, nil); code != http.StatusOK {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID), "pay": "traffic"}, nil); code != http.StatusOK {
 			t.Fatalf("冷却前抽奖失败：%d", code)
 		}
-		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": primary.ID, "pay": "traffic"}, nil); code != http.StatusTooManyRequests {
+		if code := do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(primary.ID), "pay": "traffic"}, nil); code != http.StatusTooManyRequests {
 			t.Fatalf("冷却期内应 429：%d", code)
 		}
 		luckywheel.Cooldown = 0
@@ -253,10 +257,13 @@ func TestLuckyWheel(t *testing.T) {
 			Bytes          int64 `json:"bytes"`
 		}
 		if code := do("GET", "plugin/lucky_wheel/traffic-costs", nil, &costs); code != http.StatusOK || len(costs) != 3 ||
-			costs[0].Bytes != 100*1048576 || costs[0].SubscriptionID != primary.ID {
-			t.Fatalf("流量消耗记录错误：%d %+v", code, costs)
+			costs[0].Bytes != 100*1048576 || costs[0].SubscriptionID != pid(primary.ID) {
+			t.Fatalf("流量消耗记录错误（订阅应为编号）：%d %+v", code, costs)
 		}
-		if code := do("GET", "plugin/lucky_wheel/traffic-costs?subscription_id="+strconv.FormatInt(onetime.ID, 10), nil, &costs); code != http.StatusOK || len(costs) != 0 {
+		if code := do("GET", "plugin/lucky_wheel/traffic-costs?subscription_id="+strconv.FormatInt(pid(primary.ID), 10), nil, &costs); code != http.StatusOK || len(costs) != 3 {
+			t.Fatalf("按订阅编号筛选流量消耗错误：%d %+v", code, costs)
+		}
+		if code := do("GET", "plugin/lucky_wheel/traffic-costs?subscription_id="+strconv.FormatInt(pid(onetime.ID), 10), nil, &costs); code != http.StatusOK || len(costs) != 0 {
 			t.Fatalf("按订阅筛选流量消耗错误：%d %+v", code, costs)
 		}
 
@@ -266,8 +273,8 @@ func TestLuckyWheel(t *testing.T) {
 			Total int64                 `json:"total"`
 		}
 		if code := do("GET", "plugin/lucky_wheel/records?page_size=2", nil, &mine); code != http.StatusOK || mine.Total != 5 || len(mine.Data) != 2 ||
-			mine.Data[0].PrizeType != luckywheel.PrizeDays {
-			t.Fatalf("我的记录错误：%d %+v", code, mine)
+			mine.Data[0].PrizeType != luckywheel.PrizeDays || mine.Data[0].SubscriptionID != pid(primary.ID) {
+			t.Fatalf("我的记录错误（订阅应为编号）：%d %+v", code, mine)
 		}
 		e.db.Create(&model.LuckyWheelLog{UserID: other.ID, SubscriptionID: otherSub.ID, PrizeName: "x", PrizeType: "none", CostType: "free"})
 		var all struct {
@@ -300,7 +307,7 @@ func TestLuckyWheel(t *testing.T) {
 		var ok, failed atomic.Int32
 		for range 10 {
 			wg.Go(func() {
-				switch do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": cs.ID}, nil) {
+				switch do("POST", "plugin/lucky_wheel/draw", body{"subscription_id": pid(cs.ID)}, nil) {
 				case http.StatusOK:
 					ok.Add(1)
 				case http.StatusTooManyRequests, http.StatusBadRequest:

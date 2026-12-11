@@ -302,6 +302,25 @@ func testGroups(t *testing.T, e *env) {
 	_, err = e.SaveGroup(ctx, 999999, "x")
 	wantErr(t, err, errGroupNotExist)
 
+	// 排序：新建排在最后；保存顺序后列表按新顺序，重复保存相同顺序也成功
+	g3, _ := e.SaveGroup(ctx, 0, "C")
+	if g3.Sort <= g2.Sort || g2.Sort <= g1.Sort {
+		t.Fatalf("新建权限组应排在最后: %d %d %d", g1.Sort, g2.Sort, g3.Sort)
+	}
+	for range 2 {
+		if err := e.SortGroups(ctx, []int64{g3.ID, g1.ID, g2.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gs, _ := e.Groups(ctx); len(gs) != 3 || gs[0].ID != g3.ID || gs[1].ID != g1.ID || gs[2].ID != g2.ID {
+		t.Fatalf("排序后顺序错误: %+v", gs)
+	}
+	wantErr(t, e.SortGroups(ctx, []int64{g1.ID, 999999}), errGroupNotExist)
+	if err := e.DeleteGroup(ctx, g3.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.SortGroups(ctx, []int64{g1.ID, g2.ID})
+
 	// 订阅数：同一用户两个订阅都计入
 	var u *model.User
 	var sub *model.Subscription
@@ -373,6 +392,18 @@ func testRoutes(t *testing.T, e *env) {
 		t.Fatalf("非数组匹配值应原样返回: %v", rs[0].Match)
 	}
 	wantErr(t, e.SaveRoute(ctx, 999999, RouteInput{Remarks: "x", Action: "block", Match: []string{"a"}}), errRouteNotExist)
+
+	// 排序：新建排在最后，保存顺序后列表按新顺序
+	if rs[1].Sort <= rs[0].Sort {
+		t.Fatalf("新建路由应排在最后: %+v", rs)
+	}
+	if err := e.SortRoutes(ctx, []int64{rs[1].ID, rs[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.Routes(ctx); got[0].ID != rs[1].ID || got[1].ID != rs[0].ID {
+		t.Fatalf("排序后顺序错误: %+v", got)
+	}
+	wantErr(t, e.SortRoutes(ctx, []int64{999999}), errRouteNotExist)
 	if err := e.DeleteRoute(ctx, r.ID); err != nil {
 		t.Fatal(err)
 	}

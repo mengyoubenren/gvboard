@@ -170,8 +170,9 @@ func Schema() []Table {
 			def("commission_balance", "int", "0"),
 			null("actual_commission_balance", "int"),
 			null("paid_at", "int"),
-			null("subscription_id", "int"),   // Gvboard 新增
-			def("immediate", "tinyint", "0"), // Gvboard 新增（决策 D68）
+			null("subscription_id", "int"),      // Gvboard 新增
+			def("immediate", "tinyint", "0"),    // Gvboard 新增（决策 D68）
+			def("source", "varchar(255)", "''"), // Gvboard 新增（决策 D97）
 		},
 			unique("trade_no", "trade_no"),
 			idx("idx_user", "user_id"),
@@ -217,6 +218,7 @@ func Schema() []Table {
 		}),
 		table("v2_server_group", []Column{
 			col("name", "varchar(255)"),
+			def("sort", "int", "0"), // Gvboard 新增（决策 D98）
 		}),
 		table("v2_server_tuic", cols(serverCommon("varchar(11)"), []Column{
 			null("server_name", "varchar(64)"),
@@ -239,6 +241,7 @@ func Schema() []Table {
 			col("match", "text"),
 			col("action", "varchar(11)"),
 			null("action_value", "text"),
+			def("sort", "int", "0"), // Gvboard 新增（决策 D98）
 		}),
 		table("v2_server_shadowsocks", cols(serverCommon("varchar(11)"), []Column{
 			col("cipher", "varchar(255)"),
@@ -570,6 +573,9 @@ func Schema() []Table {
 			def("update_error", "varchar(255)", "''"),
 			// 被跳过节点的上报（决策 D90）
 			null("node_errors", "text"),
+			// 排序与备注（决策 D98）
+			def("sort", "int", "0"),
+			def("remark", "varchar(255)", "''"),
 		},
 			Index{Name: "uniq_token", Cols: []string{"token_hash"}, Unique: true, Ensure: true},
 			Index{Name: "uniq_enroll", Cols: []string{"enroll_hash"}, Unique: true, Ensure: true},

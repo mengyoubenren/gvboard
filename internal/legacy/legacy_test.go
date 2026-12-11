@@ -31,6 +31,7 @@ import (
 	"gvboard/internal/order"
 	"gvboard/internal/passport"
 	"gvboard/internal/payment"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
 	"gvboard/internal/setting"
 	"gvboard/internal/subscribe"
@@ -584,6 +585,9 @@ func testOrder(t *testing.T, e *env) {
 	d := e.get("/api/v1/user/order/detail?trade_no="+tradeNo, token).obj(t)
 	if p, _ := d["plan"].(map[string]any); p["name"] != "P1" || d["try_out_plan_id"] != float64(0) || d["id"] == nil {
 		t.Errorf("订单详情不正确: %v", d)
+	}
+	if pub := float64(pubid.Encode(pubid.Subscription, primary.ID)); d["subscription_id"] != pub || item["subscription_id"] != pub {
+		t.Errorf("订单的订阅应为订阅编号: %v %v", d["subscription_id"], item["subscription_id"])
 	}
 	wantMsg(t, e.get("/api/v1/user/order/detail?trade_no=none", token), http.StatusInternalServerError, e.zh("Order does not exist or has been paid"))
 	if r := e.get("/api/v1/user/order/check?trade_no="+tradeNo, token); r.data() != float64(0) {

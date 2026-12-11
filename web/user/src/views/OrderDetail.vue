@@ -47,7 +47,7 @@ const targetName = computed(() => {
   const id = order.value?.subscription_id
   if (!id) return t('order.newSubscription')
   const s = subs.value.find((x) => x.id === id)
-  return s ? subName(s) : `#${id}`
+  return s ? subName(s) : t('sub.deleted')
 })
 const infos = computed(() => {
   const o = order.value

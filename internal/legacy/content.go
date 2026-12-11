@@ -16,6 +16,7 @@ import (
 	"gvboard/internal/invite"
 	"gvboard/internal/model"
 	"gvboard/internal/phpx"
+	"gvboard/internal/pubid"
 	"gvboard/internal/ticket"
 )
 
@@ -102,10 +103,14 @@ func (m *Module) ticketFetch(c *gin.Context) {
 			m.fail(c, err)
 			return
 		}
+		d.Ticket.SubscriptionID = pubid.EncodePtr(pubid.Subscription, d.Ticket.SubscriptionID)
 		ok(c, ticketDetail{Ticket: d.Ticket, Message: d.Messages})
 		return
 	}
 	list, err := m.Tickets.List(ctx, uid(c))
+	for i := range list {
+		list[i].SubscriptionID = pubid.EncodePtr(pubid.Subscription, list[i].SubscriptionID)
+	}
 	m.respond(c, list, err)
 }
 
@@ -305,5 +310,8 @@ func (m *Module) trafficLog(c *gin.Context) {
 		return
 	}
 	list, err := m.Traffic.TrafficLogs(c.Request.Context(), uid(c), &id)
+	for i := range list {
+		list[i].SubscriptionID = pubid.EncodePtr(pubid.Subscription, list[i].SubscriptionID)
+	}
 	m.respond(c, list, err)
 }

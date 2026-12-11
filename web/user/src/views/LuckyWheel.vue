@@ -62,7 +62,7 @@ function costText(r: WheelRecord) {
 
 function subLabel(id: number) {
   const s = subs.value.find((x) => x.id === id)
-  return s ? subName(s) : `#${id}`
+  return s ? subName(s) : t('sub.deleted')
 }
 
 // 转盘扇区：角度从正上方顺时针计算，指针固定在正上方

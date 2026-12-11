@@ -9,7 +9,10 @@ import (
 
 	"gvboard/internal/auth"
 	"gvboard/internal/httpx"
+	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
+	"gvboard/internal/subscription"
 )
 
 // Module 工单路由。
@@ -91,8 +94,18 @@ func (m *Module) locale(c *gin.Context) string {
 	return m.Locale(c)
 }
 
+// publicSub 用户端输出的工单关联订阅改为对外编号（pubid）。
+func publicSub(t *model.Ticket) {
+	if t != nil {
+		t.SubscriptionID = pubid.EncodePtr(pubid.Subscription, t.SubscriptionID)
+	}
+}
+
 func (m *Module) list(c *gin.Context) {
 	v, err := m.Svc.List(c.Request.Context(), uid(c))
+	for i := range v {
+		publicSub(&v[i])
+	}
 	respond(c, v, err)
 }
 
@@ -102,6 +115,9 @@ func (m *Module) get(c *gin.Context) {
 		return
 	}
 	v, err := m.Svc.Get(c.Request.Context(), uid(c), id)
+	if v != nil {
+		publicSub(&v.Ticket)
+	}
 	respond(c, v, err)
 }
 
@@ -110,7 +126,16 @@ func (m *Module) create(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
+	if in.SubscriptionID != nil {
+		id, ok := pubid.Decode(pubid.Subscription, *in.SubscriptionID)
+		if !ok {
+			httpx.Fail(c, subscription.ErrNotFound)
+			return
+		}
+		in.SubscriptionID = &id
+	}
 	v, err := m.Svc.Create(c.Request.Context(), uid(c), in, c.ClientIP())
+	publicSub(v)
 	respond(c, v, err)
 }
 
@@ -140,6 +165,7 @@ func (m *Module) withdraw(c *gin.Context) {
 		return
 	}
 	v, err := m.Svc.Withdraw(c.Request.Context(), uid(c), in, m.locale(c), c.ClientIP())
+	publicSub(v)
 	respond(c, v, err)
 }
 

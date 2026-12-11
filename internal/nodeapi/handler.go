@@ -19,7 +19,9 @@ import (
 	"gvboard/internal/httpx"
 	"gvboard/internal/model"
 	"gvboard/internal/node"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
+	"gvboard/internal/subscription"
 )
 
 // maxBody 节点上报请求体上限。
@@ -525,12 +527,20 @@ func (m *Module) trafficLog(c *gin.Context) {
 			httpx.Fail(c, httpx.Validation("Invalid parameters"))
 			return
 		}
-		subID = &n
+		id, ok := pubid.Decode(pubid.Subscription, n)
+		if !ok {
+			httpx.Fail(c, subscription.ErrNotFound)
+			return
+		}
+		subID = &id
 	}
 	rows, err := m.Svc.TrafficLogs(c.Request.Context(), auth.Current(c).ID, subID)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
+	}
+	for i := range rows {
+		rows[i].SubscriptionID = pubid.EncodePtr(pubid.Subscription, rows[i].SubscriptionID)
 	}
 	httpx.OK(c, rows)
 }

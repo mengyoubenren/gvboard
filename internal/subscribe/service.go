@@ -17,6 +17,7 @@ import (
 	"gvboard/internal/hook"
 	"gvboard/internal/model"
 	"gvboard/internal/phpx"
+	"gvboard/internal/pubid"
 	"gvboard/internal/setting"
 	"gvboard/internal/subscription"
 	"gvboard/internal/util"
@@ -139,8 +140,12 @@ func (s *Service) totp(ctx context.Context, token string) (string, error) {
 	if !ok || idStr == "" || idStr == "0" || hash == "" || hash == "0" {
 		return "", ErrToken
 	}
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil || id <= 0 {
+	n, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		return "", ErrToken
+	}
+	id, ok := pubid.Decode(pubid.Subscription, n)
+	if !ok {
 		return "", ErrToken
 	}
 	var sub model.Subscription

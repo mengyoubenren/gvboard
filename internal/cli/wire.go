@@ -82,6 +82,7 @@ func newServices(a *app.App) (*services, error) {
 	}
 	telegram.RegisterTask(a.Queue, sv.bot)
 	sv.pays.OnPaid = sv.bot.OnPaid
+	sv.orders.OnOpened = sv.bot.OnOrderOpened
 	sv.pays.OnCancelledPaid = sv.bot.OnCancelledPaid
 	sv.tickets.OnEvent = sv.bot.OnTicket
 	sv.tickets.OnAdminReply = sv.bot.OnAdminReply
@@ -124,5 +125,6 @@ func (sv *services) jobs() []scheduler.Job {
 		sv.invites.CheckJob(),
 		sv.tickets.CheckJob(),
 		sv.orders.RenewalJob(),
+		sv.bot.PaidNotifyJob(),
 	}, append(sv.tasks.Jobs(), sv.plugins.Jobs()...)...)
 }

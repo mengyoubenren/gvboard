@@ -22,6 +22,7 @@ import (
 	"gvboard/internal/httpx"
 	"gvboard/internal/mail"
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
 	"gvboard/internal/setting"
 	"gvboard/internal/subscription"
@@ -527,7 +528,7 @@ func testHTTP(t *testing.T, e *env) {
 	const secure = "ticketadminpath123"
 	e.set(t, map[string]any{"secure_path": secure})
 	admin, _ := e.user(t)
-	normal, _ := e.user(t)
+	normal, normalSub := e.user(t)
 	e.DB.Model(admin).Update("is_admin", 1)
 	adminTok, _ := e.auth.Issue(ctx, admin.ID, "", "")
 	userTok, _ := e.auth.Issue(ctx, normal.ID, "", "")
@@ -596,6 +597,29 @@ func testHTTP(t *testing.T, e *env) {
 	if w := do("POST", fmt.Sprintf("%s/tickets/%d/close", p, tk.ID), "", adminTok); w.Code != 200 {
 		t.Fatalf("管理端关闭: %d", w.Code)
 	}
+
+	// 关联订阅：用户端传入与返回的都是订阅编号，数据库中为真实 ID
+	pub := pubid.Encode(pubid.Subscription, normalSub.ID)
+	if w := do("POST", "/api/t1/user/tickets", fmt.Sprintf(`{"subject":"s2","level":0,"message":"m","subscription_id":%d}`, normalSub.ID), userTok); w.Code == 200 {
+		t.Fatalf("不能用订阅的数据库 ID 关联: %d %s", w.Code, w.Body)
+	}
+	if w := do("POST", "/api/t1/user/tickets", fmt.Sprintf(`{"subject":"s2","level":0,"message":"m","subscription_id":%d}`, pub), userTok); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), fmt.Sprintf(`"subscription_id":%d`, pub)) {
+		t.Fatalf("关联订阅的工单: %d %s", w.Code, w.Body)
+	}
+	var tk2 model.Ticket
+	e.DB.Last(&tk2)
+	if tk2.SubscriptionID == nil || *tk2.SubscriptionID != normalSub.ID {
+		t.Fatalf("工单应保存订阅的数据库 ID: %v", tk2.SubscriptionID)
+	}
+	if w := do("GET", fmt.Sprintf("/api/t1/user/tickets/%d", tk2.ID), "", userTok); !strings.Contains(w.Body.String(), fmt.Sprintf(`"subscription_id":%d`, pub)) {
+		t.Fatalf("工单详情应返回订阅编号: %s", w.Body)
+	}
+	if w := do("GET", "/api/t1/user/tickets", "", userTok); !strings.Contains(w.Body.String(), fmt.Sprintf(`"subscription_id":%d`, pub)) {
+		t.Fatalf("工单列表应返回订阅编号: %s", w.Body)
+	}
+	e.DB.Model(&tk2).Update("status", 1)
+
 	e.set(t, map[string]any{"commission_withdraw_limit": 0})
 	if w := do("POST", "/api/t1/user/withdrawals", `{"withdraw_method":"不存在","withdraw_account":"a"}`, userTok); w.Code != http.StatusBadRequest {
 		t.Fatalf("不支持的提现方式应 400: %d %s", w.Code, w.Body)

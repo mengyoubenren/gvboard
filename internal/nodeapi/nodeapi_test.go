@@ -25,6 +25,7 @@ import (
 	"gvboard/internal/cache"
 	"gvboard/internal/config"
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
 	"gvboard/internal/setting"
 	"gvboard/internal/testutil"
@@ -927,10 +928,11 @@ func testHTTP(t *testing.T, e *env) {
 	if len(all) != 2 || all[0].UserID != u.ID || all[0].ServerRate != 1.5 {
 		t.Fatalf("应返回本人本月全部订阅的记录: %+v", all)
 	}
-	if one := logs(fmt.Sprintf("?subscription_id=%d", s2.ID)); len(one) != 1 || *one[0].SubscriptionID != s2.ID || one[0].U != 5 {
-		t.Fatalf("按订阅筛选错误: %+v", one)
+	enc := func(id int64) int64 { return pubid.Encode(pubid.Subscription, id) }
+	if one := logs(fmt.Sprintf("?subscription_id=%d", enc(s2.ID))); len(one) != 1 || *one[0].SubscriptionID != enc(s2.ID) || one[0].U != 5 {
+		t.Fatalf("按订阅编号筛选错误，输出应为订阅编号: %+v", one)
 	}
-	if none := logs(fmt.Sprintf("?subscription_id=%d", os1.ID)); len(none) != 0 {
+	if none := logs(fmt.Sprintf("?subscription_id=%d", enc(os1.ID))); len(none) != 0 {
 		t.Fatalf("不应返回他人订阅的记录: %+v", none)
 	}
 	if w := get("/api/t1/user/traffic-log?subscription_id=abc", map[string]string{"Authorization": tok}); w.Code != http.StatusUnprocessableEntity {

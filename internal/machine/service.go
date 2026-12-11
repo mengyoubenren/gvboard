@@ -19,6 +19,7 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
+	"gvboard/internal/database"
 	"gvboard/internal/httpx"
 	"gvboard/internal/model"
 	"gvboard/internal/setting"
@@ -112,6 +113,7 @@ type Input struct {
 	ServerIDs []int64 `json:"server_ids"`
 	AuditIDs  []int64 `json:"audit_ids"`
 	LogLevel  string  `json:"log_level"`
+	Remark    string  `json:"remark"`
 }
 
 // Created 新建或重新生成接入码的结果，接入码只在此时返回一次。
@@ -139,7 +141,7 @@ func (s *Service) view(m model.NodeMachine) View {
 // List 全部节点机。
 func (s *Service) List(ctx context.Context) ([]View, error) {
 	var list []model.NodeMachine
-	if err := s.DB.WithContext(ctx).Order("id").Find(&list).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Order("sort").Order("id").Find(&list).Error; err != nil {
 		return nil, err
 	}
 	out := make([]View, 0, len(list))
@@ -147,6 +149,15 @@ func (s *Service) List(ctx context.Context) ([]View, error) {
 		out = append(out, s.view(m))
 	}
 	return out, nil
+}
+
+// Sort 按给定顺序保存节点机排序（决策 D98）。
+func (s *Service) Sort(ctx context.Context, ids []int64) error {
+	ok, err := database.SortByIDs(s.DB.WithContext(ctx), &model.NodeMachine{}, ids)
+	if err == nil && !ok {
+		return errNotFound
+	}
+	return err
 }
 
 func (s *Service) find(ctx context.Context, id int64) (*model.NodeMachine, error) {
@@ -169,6 +180,9 @@ func (s *Service) normalize(ctx context.Context, id int64, in Input) (Input, err
 	}
 	if !slices.Contains(logLevels, in.LogLevel) {
 		return in, errLevel
+	}
+	if in.Remark = strings.TrimSpace(in.Remark); utf8.RuneCountInString(in.Remark) > 255 {
+		return in, httpx.Validation("备注不能超过 255 个字符")
 	}
 	in.ServerIDs = dedupe(in.ServerIDs)
 	if len(in.ServerIDs) > 0 {
@@ -226,9 +240,13 @@ func (s *Service) Create(ctx context.Context, in Input) (*Created, error) {
 	if err != nil {
 		return nil, err
 	}
+	sort, err := database.NextSort(s.DB.WithContext(ctx), &model.NodeMachine{})
+	if err != nil {
+		return nil, err
+	}
 	code, h, exp := s.newCode()
 	m := model.NodeMachine{
-		Name: in.Name, ServerIDs: in.ServerIDs, AuditIDs: in.AuditIDs, LogLevel: in.LogLevel,
+		Name: in.Name, ServerIDs: in.ServerIDs, AuditIDs: in.AuditIDs, LogLevel: in.LogLevel, Remark: in.Remark, Sort: sort,
 		EnrollHash: &h, EnrollExpiresAt: &exp,
 	}
 	if err := s.DB.WithContext(ctx).Create(&m).Error; err != nil {
@@ -237,7 +255,7 @@ func (s *Service) Create(ctx context.Context, in Input) (*Created, error) {
 	return &Created{Machine: &m, Code: code, ExpiresAt: exp}, nil
 }
 
-// Update 修改名称、节点、审计与日志级别，节点机下次拉取配置时生效。
+// Update 修改名称、节点、审计、日志级别与备注，节点机下次拉取配置时生效。
 func (s *Service) Update(ctx context.Context, id int64, in Input) (*View, error) {
 	m, err := s.find(ctx, id)
 	if err != nil {
@@ -248,6 +266,7 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (*View, error)
 	}
 	err = s.DB.WithContext(ctx).Model(&model.NodeMachine{}).Where("id = ?", m.ID).Updates(map[string]any{
 		"name": in.Name, "server_ids": model.IntList(in.ServerIDs), "audit_ids": model.IntList(in.AuditIDs), "log_level": in.LogLevel,
+		"remark": in.Remark,
 	}).Error
 	if err != nil {
 		return nil, err

@@ -124,7 +124,8 @@ const m: Messages = {
   },
   sub: {
     primary: 'メイン',
-    unnamed: 'サブスクリプション #{id}',
+    unnamed: 'サブスクリプション',
+    deleted: '削除されたサブスクリプション',
     noPlan: 'プラン未購入',
     traffic: 'トラフィック',
     used: '{total} 中 {used} 使用',

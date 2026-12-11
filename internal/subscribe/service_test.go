@@ -23,6 +23,7 @@ import (
 	"gvboard/internal/hook"
 	"gvboard/internal/model"
 	"gvboard/internal/phpx"
+	"gvboard/internal/pubid"
 	"gvboard/internal/server"
 	"gvboard/internal/setting"
 	"gvboard/internal/subscription"
@@ -342,7 +343,11 @@ func testResolve(t *testing.T, e *env) {
 	}
 	raw, _ := base64.RawURLEncoding.DecodeString(strings.TrimRight(totp, "="))
 	id, hash, _ := strings.Cut(string(raw), ":")
+	if id == strconv.FormatInt(sub.ID, 10) {
+		t.Errorf("时效 token 不应包含订阅的数据库 ID: %s", raw)
+	}
 	forged := []string{
+		base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(sub.ID, 10) + ":" + hash)),
 		base64.RawURLEncoding.EncodeToString([]byte(id + ":" + strings.Repeat("0", len(hash)))),
 		base64.RawURLEncoding.EncodeToString([]byte("0:" + hash)),
 		base64.RawURLEncoding.EncodeToString([]byte(id)),
@@ -481,7 +486,11 @@ func testHTTP(t *testing.T, e *env) {
 		t.Errorf("旧 App 配置接口不可用: %d", w.Code)
 	}
 
-	path := "/api/t1/user/subscriptions/" + strconv.FormatInt(sub.ID, 10) + "/servers"
+	path := "/api/t1/user/subscriptions/" + strconv.FormatInt(pubid.Encode(pubid.Subscription, sub.ID), 10) + "/servers"
+	if w := do(r, "GET", "/api/t1/user/subscriptions/"+strconv.FormatInt(sub.ID, 10)+"/servers",
+		map[string]string{"Authorization": userTok}); w.Code != http.StatusNotFound {
+		t.Errorf("用户端不能用订阅的数据库 ID 访问，实际 %d", w.Code)
+	}
 	if w := do(r, "GET", path, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("未登录应返回 401，实际 %d", w.Code)
 	}

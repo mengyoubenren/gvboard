@@ -335,6 +335,7 @@ var defs = []Def{
 	// Gvboard 新增（决策 D67）：只允许使用客户端时用户端不显示订阅链接，改为展示客户端下载。
 	{Key: "client_only_enable", Type: TypeBool, Default: 0, Group: GroupClient},
 	{Key: "client_downloads", Type: TypeString, Default: "", Group: GroupClient, Validate: validateClients},
+	{Key: "order_client_ua", Type: TypeString, Default: "", Group: GroupClient, Validate: validateClientUA},
 
 	// 安全
 	{Key: "email_verify", Type: TypeBool, Default: 0, Group: GroupSafe},

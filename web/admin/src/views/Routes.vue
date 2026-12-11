@@ -13,6 +13,7 @@ import { admin } from '../api'
 import { confirm, message, run } from '../ui'
 import { useList } from '../paged'
 import { invalidate } from '../refs'
+import { moveItem } from '../helpers'
 import type { ServerRoute } from '../types'
 
 const { rows, loading, load } = useList(() => admin.get<ServerRoute[]>('/servers/routes'))
@@ -92,6 +93,13 @@ async function submit() {
   }
 }
 
+async function reorder(from: number, to: number) {
+  const list = moveItem(rows.value, from, to)
+  rows.value = list
+  if (await run(() => admin.post('/servers/routes/sort', { ids: list.map((r) => r.id) }))) invalidate('routes')
+  else load()
+}
+
 async function remove(r: ServerRoute) {
   if (await confirm(`确定要删除路由「${r.remarks}」吗？`, () => admin.del(`/servers/routes/${r.id}`), '删除成功')) {
     invalidate('routes')
@@ -104,12 +112,12 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader title="路由管理" description="路由在节点中选择后，下发给服务端执行。">
+    <PageHeader title="路由管理" description="路由在节点中选择后，下发给服务端执行。拖动行可调整列表顺序，下发顺序以节点中选择的顺序为准。">
       <Button variant="ghost" size="icon" :disabled="loading" @click="load"><RefreshCwIcon :class="loading ? 'animate-spin' : ''" /></Button>
       <Button @click="open(null)"><PlusIcon />添加路由</Button>
     </PageHeader>
 
-    <DataTable :columns="columns" :rows="rows" :loading="loading">
+    <DataTable :columns="columns" :rows="rows" :loading="loading" draggable @reorder="reorder">
       <template #cell-id="{ row }"><span class="text-muted-foreground tabular-nums">{{ row.id }}</span></template>
       <template #cell-remarks="{ row }"><span class="font-medium">{{ row.remarks }}</span></template>
       <template #cell-match="{ row }">

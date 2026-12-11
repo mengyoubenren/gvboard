@@ -48,8 +48,11 @@ export interface Session {
 }
 
 export interface Subscription {
+  /** 订阅编号（不是数据库 ID，不按顺序增长） */
   id: number
   name: string
+  /** 未备注时的显示名称：套餐名，同套餐多个时带序号；没有套餐时为空 */
+  display_name: string
   is_primary: boolean
   plan: { id: number; name: string } | null
   transfer_enable: number

@@ -127,6 +127,9 @@ func (s *Service) open(ctx context.Context, orderID int64) error {
 	})
 	if err == nil {
 		s.emitOrder(ctx, hook.EventOrderOpened, opened)
+		if opened != nil && s.OnOpened != nil {
+			s.OnOpened(ctx, opened)
+		}
 	}
 	return err
 }

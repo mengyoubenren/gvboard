@@ -1,10 +1,14 @@
 package subscription
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"gvboard/internal/model"
+	"gvboard/internal/pubid"
+	"gvboard/internal/util"
 )
 
 // 期望值由 PHP 8.2 运行原项目 UserService 的算法得到（时区 Asia/Shanghai）：
@@ -152,9 +156,19 @@ func TestCycleEnd(t *testing.T) {
 	}
 }
 
+// 签名与原项目 PHP 一致（PHP 的 token 为 base64url("123:21a1b4…")），订阅 ID 改为订阅编号。
 func TestTOTPTokenMatchesPHP(t *testing.T) {
 	got := TOTPToken(123, "f0e1d2c3b4a5968778695a4b3c2d1e0f", 5, time.Unix(1794563356, 0))
-	if want := "MTIzOjIxYTFiNDA0MWRiMDA0ODAxYWQwZTgwOTY4MzRjM2MzNjVhOTgzYWE"; got != want {
-		t.Errorf("时效 token 与 PHP 不一致：%s", got)
+	raw, err := util.Base64DecodeURLSafe(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idStr, hash, _ := strings.Cut(string(raw), ":")
+	if hash != "21a1b4041db004801ad0e8096834c3c365a983aa" {
+		t.Errorf("时效 token 签名与 PHP 不一致：%s", raw)
+	}
+	n, _ := strconv.ParseInt(idStr, 10, 64)
+	if id, ok := pubid.Decode(pubid.Subscription, n); idStr == "123" || !ok || id != 123 {
+		t.Errorf("时效 token 应包含订阅编号而不是订阅 ID：%s", raw)
 	}
 }
