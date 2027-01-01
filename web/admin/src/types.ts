@@ -362,7 +362,7 @@ export interface AuditRule {
   id: number
   name: string
   pattern: string
-  action: 'log' | 'block' | 'ban'
+  action: 'log' | 'block' | 'reset' | 'ban'
   group_id: number[] | null
   enabled: 0 | 1
   alert: 0 | 1
@@ -378,7 +378,7 @@ export interface AuditLog {
   server_type: string
   server_id: number
   rule_id: number
-  action: 'log' | 'block' | 'ban'
+  action: 'log' | 'block' | 'reset' | 'ban'
   target: string
   network: string
   ip: string
@@ -386,6 +386,7 @@ export interface AuditLog {
   detail_count: number
   day: number
   banned: 0 | 1
+  reset: 0 | 1
   alerted: 0 | 1
   hit_at: number
   created_at: number

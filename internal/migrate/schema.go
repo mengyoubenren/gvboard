@@ -526,6 +526,7 @@ func Schema() []Table {
 				def("detail_count", "int", "1"),
 				def("day", "int", "0"),
 				def("banned", "tinyint", "0"),
+				def("reset", "tinyint", "0"),
 				def("alerted", "tinyint", "0"),
 				col("hit_at", "int"),
 				col("created_at", "int"),

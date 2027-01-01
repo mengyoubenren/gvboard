@@ -184,6 +184,8 @@
     "telegram.audit_alert": "⚠️ Audit rule alert\n———————————————\nUser: :email\nRule: :rule\nAction: :action\nTarget: :target\nNode: :server\nNo further alerts today for the same subscription and rule. See the audit log under Audit rules in the admin panel.",
     "telegram.audit_action_log": "Logged",
     "telegram.audit_action_block": "Connection blocked",
+    "telegram.audit_action_reset": "Reset UUID and subscription (admin, banned account or already reset today, no further action)",
+    "telegram.audit_reset": "🔄 A subscription was reset by an audit rule\n———————————————\nUser: :email\nSubscription ID: :subscription\nRule: :rule\nTarget: :target\nNode: :server\nThe subscription UUID and link have been reset; old clients and old subscription links stop working. See the audit log under Audit rules in the admin panel.",
     "telegram.audit_action_ban": "Ban (admin or already banned account, no further action)",
     "telegram.audit_ban": "🚫 An account was banned by an audit rule\n———————————————\nUser: :email\nRule: :rule\nTarget: :target\nNode: :server\nThe account is banned and signed out. See the audit log under Audit rules in the admin panel.",
     "telegram.daily_report": "📊 Daily report for :date\n———————————————\nPayments: :paid_count / :paid_total\nNew orders: :order_count / :order_total\nRegistrations: :register (invited :invite)\nCommissions: :commission_count / :commission_total\nTraffic used: :traffic\nNew tickets: :tickets",

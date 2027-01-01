@@ -109,6 +109,9 @@ type env struct {
 	removed []int64
 	bans    []BanInfo
 	alerts  []BanInfo
+	resets  []BanInfo
+	// resetSubs ResetSubscription 被调用时的订阅 ID。
+	resetSubs []int64
 }
 
 func newEnv(t *testing.T, driver string) *env {
@@ -125,6 +128,12 @@ func newEnv(t *testing.T, driver string) *env {
 		RemoveSessions: func(_ context.Context, uid int64) error { e.removed = append(e.removed, uid); return nil },
 		OnBan:          func(_ context.Context, b BanInfo) { e.bans = append(e.bans, b) },
 		OnAlert:        func(_ context.Context, b BanInfo) { e.alerts = append(e.alerts, b) },
+		OnReset:        func(_ context.Context, b BanInfo) { e.resets = append(e.resets, b) },
+		ResetSubscription: func(ctx context.Context, userID, subID int64) error {
+			e.resetSubs = append(e.resetSubs, subID)
+			return db.WithContext(ctx).Model(&model.Subscription{}).Where("id = ? AND user_id = ?", subID, userID).
+				Updates(map[string]any{"uuid": "reset-uuid", "token": "reset-token"}).Error
+		},
 	}
 	return e
 }
@@ -165,6 +174,7 @@ func TestAudit(t *testing.T) {
 			t.Run("规则", func(t *testing.T) { testRules(t, newEnv(t, driver)) })
 			t.Run("上报与封禁", func(t *testing.T) { testReport(t, newEnv(t, driver)) })
 			t.Run("告警", func(t *testing.T) { testAlert(t, newEnv(t, driver)) })
+			t.Run("重置订阅", func(t *testing.T) { testReset(t, newEnv(t, driver)) })
 		})
 	}
 }
@@ -298,6 +308,90 @@ func testAlert(t *testing.T, e *env) {
 	e.DB.Take(&u, u3.ID)
 	if u.Banned != 1 || len(e.bans) != 0 || len(e.alerts) != 3 {
 		t.Fatalf("未开告警的封禁规则只封禁不通知: %+v %+v %+v", u, e.bans, e.alerts)
+	}
+}
+
+func testReset(t *testing.T, e *env) {
+	ctx := context.Background()
+	reset, err := e.SaveRule(ctx, 0, RuleInput{Name: "共享", Pattern: "share.com", Action: "reset", Enabled: true, Alert: true})
+	if err != nil || reset.Action != "reset" {
+		t.Fatalf("保存重置规则失败: %v %+v", err, reset)
+	}
+	ban, _ := e.SaveRule(ctx, 0, RuleInput{Name: "封禁", Pattern: "bad.com", Action: "ban", Enabled: true})
+	u1, s1 := e.user(t, "r1@x.com", false)
+	_, admin := e.user(t, "r2@x.com", true)
+	_, s3 := e.user(t, "r3@x.com", false)
+	n1 := &model.ServerV2node{ServerBase: model.ServerBase{ID: 21, Name: "东京"}}
+	n2 := &model.ServerV2node{ServerBase: model.ServerBase{ID: 22, Name: "香港"}}
+	report := func(srv node.Server, recs ...Record) {
+		t.Helper()
+		if err := e.Report(ctx, model.ServerTypeV2node, srv, recs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := func(sub *model.Subscription, rule *model.AuditRule, action string) Record {
+		return Record{UserID: sub.ID, RuleID: rule.ID, Action: action, Target: "cdn.share.com:443", Network: "tcp"}
+	}
+
+	report(n1, rec(s1, reset, "reset"), rec(s1, reset, "reset"))
+	var sub model.Subscription
+	e.DB.Take(&sub, s1.ID)
+	if !slices.Equal(e.resetSubs, []int64{s1.ID}) || sub.UUID != "reset-uuid" || sub.Token != "reset-token" {
+		t.Fatalf("应重置订阅一次: %v %+v", e.resetSubs, sub)
+	}
+	if len(e.resets) != 1 || e.resets[0].UserID != u1.ID || e.resets[0].SubscriptionID != s1.ID || e.resets[0].Action != "reset" ||
+		e.resets[0].RuleName != "共享" || e.resets[0].Server != "v2node#21 东京" || len(e.alerts) != 0 {
+		t.Fatalf("重置应只发重置通知: %+v %+v", e.resets, e.alerts)
+	}
+	var sum model.AuditLog
+	e.DB.Where("subscription_id = ? AND rule_id = ?", s1.ID, reset.ID).Take(&sum)
+	if sum.Reset != 1 || sum.Alerted != 1 || sum.Banned != 0 || sum.Action != "reset" {
+		t.Fatalf("重置汇总不符: %+v", sum)
+	}
+	var u model.User
+	e.DB.Take(&u, u1.ID)
+	if u.Banned != 0 || u.Remarks == nil || !strings.Contains(*u.Remarks, "[审计重置") || !strings.Contains(*u.Remarks, "规则「共享」") {
+		t.Fatalf("账号不应封禁且备注应追加原因: %+v", u)
+	}
+
+	report(n2, rec(s1, reset, "reset"))
+	if len(e.resetSubs) != 1 || len(e.resets) != 1 || len(e.alerts) != 0 {
+		t.Fatalf("同一订阅、规则当天不应重复重置或告警（含其它节点）: %v %+v %+v", e.resetSubs, e.resets, e.alerts)
+	}
+	e.now = e.now.Add(24 * time.Hour)
+	report(n1, rec(s1, reset, "reset"))
+	if len(e.resetSubs) != 2 || len(e.resets) != 2 {
+		t.Fatalf("第二天应再次重置: %v", e.resetSubs)
+	}
+
+	report(n1, rec(admin, reset, "reset"))
+	if len(e.resetSubs) != 2 || len(e.alerts) != 1 || e.alerts[0].Action != "reset" {
+		t.Fatalf("管理员只记录不重置，按普通命中告警: %v %+v", e.resetSubs, e.alerts)
+	}
+
+	report(n1, rec(s3, reset, "block"))
+	if len(e.resetSubs) != 2 {
+		t.Fatalf("节点未按重置处理时不应重置: %v", e.resetSubs)
+	}
+
+	report(n1, rec(s3, reset, "reset"), Record{UserID: s3.ID, RuleID: ban.ID, Action: "ban", Target: "bad.com:443", Network: "tcp"})
+	var u3 model.User
+	e.DB.Take(&u3, s3.UserID)
+	if u3.Banned != 1 || len(e.resetSubs) != 2 {
+		t.Fatalf("同批次已封禁的账号不再重置: %+v %v", u3, e.resetSubs)
+	}
+
+	e.SaveRule(ctx, reset.ID, RuleInput{Name: "共享", Pattern: "share.com", Action: "reset", Alert: true})
+	e.now = e.now.Add(24 * time.Hour)
+	report(n1, rec(s1, reset, "reset"))
+	if len(e.resetSubs) != 2 {
+		t.Fatalf("停用的规则不应重置: %v", e.resetSubs)
+	}
+
+	one := 1
+	page, err := e.Logs(ctx, LogQuery{Reset: &one})
+	if err != nil || page.Total != 2 {
+		t.Fatalf("按已重置筛选应有 2 条: %v %+v", err, page)
 	}
 }
 

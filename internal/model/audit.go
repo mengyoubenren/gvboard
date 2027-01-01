@@ -4,6 +4,7 @@ package model
 const (
 	AuditActionLog   = "log"   // 只记录
 	AuditActionBlock = "block" // 阻断连接
+	AuditActionReset = "reset" // 阻断并重置订阅的 uuid 与 token（决策 D101）
 	AuditActionBan   = "ban"   // 阻断并封禁账号
 )
 
@@ -48,6 +49,8 @@ type AuditLog struct {
 	Day int64 `gorm:"column:day" json:"day"`
 	// Banned 本条记录是否导致账号被封禁。
 	Banned int `gorm:"column:banned" json:"banned"`
+	// Reset 本条记录是否导致订阅的 uuid 与 token 被重置（同一订阅、规则每个自然日最多一次）。
+	Reset int `gorm:"column:reset" json:"reset"`
 	// Alerted 本条记录是否已发送 Telegram 告警（用于同一订阅、规则当天只告警一次）。
 	Alerted   int   `gorm:"column:alerted" json:"alerted"`
 	HitAt     int64 `gorm:"column:hit_at" json:"hit_at"`

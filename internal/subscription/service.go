@@ -367,16 +367,30 @@ func (s *Service) Update(ctx context.Context, userID, id int64, in UpdateInput) 
 
 // ResetSecurity 重置订阅的 uuid 与 token，旧订阅链接与节点认证随即失效，返回新的订阅链接。
 func (s *Service) ResetSecurity(ctx context.Context, userID, id int64, baseURL string) (string, error) {
-	sub, err := s.Find(ctx, s.DB, userID, id)
+	sub, err := s.resetKeys(ctx, userID, id)
 	if err != nil {
 		return "", err
 	}
+	return s.Linker.URL(ctx, sub, baseURL)
+}
+
+// ResetKeys 重置订阅的 uuid 与 token，不生成订阅链接（审计规则重置时调用）。
+func (s *Service) ResetKeys(ctx context.Context, userID, id int64) error {
+	_, err := s.resetKeys(ctx, userID, id)
+	return err
+}
+
+func (s *Service) resetKeys(ctx context.Context, userID, id int64) (*model.Subscription, error) {
+	sub, err := s.Find(ctx, s.DB, userID, id)
+	if err != nil {
+		return nil, err
+	}
 	sub.UUID, sub.Token = util.UUIDv4(), util.GUID()
 	if err := s.DB.WithContext(ctx).Model(sub).Updates(map[string]any{"uuid": sub.UUID, "token": sub.Token}).Error; err != nil {
-		return "", err
+		return nil, err
 	}
 	s.emitChanged(ctx, userID, sub.ID, hook.SubscriptionResetSecurity)
-	return s.Linker.URL(ctx, sub, baseURL)
+	return sub, nil
 }
 
 // NewPeriod 流量用完后提前开始下一个重置周期：扣除距下次重置的天数并清零流量。

@@ -30,12 +30,13 @@ var (
 	errRuleNotExist = httpx.NotFoundErr("规则不存在")
 )
 
-// BanInfo 审计封禁或告警的信息，用于通知管理员。
+// BanInfo 审计封禁、重置或告警的信息，用于通知管理员。
 type BanInfo struct {
-	UserID   int64
-	Email    string
-	RuleName string
-	// Action 节点实际执行的动作（log / block / ban）。
+	UserID         int64
+	SubscriptionID int64
+	Email          string
+	RuleName       string
+	// Action 节点实际执行的动作（log / block / reset / ban）。
 	Action string
 	Target string
 	Server string
@@ -51,6 +52,10 @@ type Service struct {
 	RemoveSessions func(ctx context.Context, userID int64) error
 	// OnBan 开启告警的规则封禁账号后调用（通知管理员），可为 nil。
 	OnBan func(ctx context.Context, info BanInfo)
+	// ResetSubscription 重置订阅的 uuid 与 token（重置动作调用），为 nil 时重置动作只记录。
+	ResetSubscription func(ctx context.Context, userID, subID int64) error
+	// OnReset 开启告警的规则重置订阅后调用（通知管理员），可为 nil。
+	OnReset func(ctx context.Context, info BanInfo)
 	// OnAlert 开启告警的规则命中后调用（通知管理员），同一订阅、规则每个自然日一次；
 	// 本次已发封禁通知的不再调用。可为 nil。
 	OnAlert func(ctx context.Context, info BanInfo)
@@ -84,7 +89,7 @@ type RuleInput struct {
 }
 
 func validAction(a string) bool {
-	return a == model.AuditActionLog || a == model.AuditActionBlock || a == model.AuditActionBan
+	return a == model.AuditActionLog || a == model.AuditActionBlock || a == model.AuditActionReset || a == model.AuditActionBan
 }
 
 // Rules 全部规则，按排序值、ID 排列。
@@ -274,6 +279,8 @@ func (s *Service) dayStart(ts int64) int64 {
 func actionRank(a string) int {
 	switch a {
 	case model.AuditActionBan:
+		return 4
+	case model.AuditActionReset:
 		return 3
 	case model.AuditActionBlock:
 		return 2
@@ -292,7 +299,8 @@ type banTrig struct {
 }
 
 // Report 处理节点上报：按「订阅 + 规则 + 节点 + 自然日」合并写入汇总与细节，累计规则命中数；
-// 规则当前动作为封禁、且节点已按封禁处理时封禁账号；规则开启告警时同一订阅、规则每个自然日通知管理员一次。
+// 规则当前动作为封禁、且节点已按封禁处理时封禁账号；规则当前动作为重置、且节点已按重置处理时重置订阅；
+// 规则开启告警时同一订阅、规则每个自然日通知管理员一次。
 // 不存在的订阅、不存在或对该节点不生效的规则，记录直接丢弃。
 func (s *Service) Report(ctx context.Context, typ string, srv node.Server, records []Record) error {
 	if len(records) > maxRecords {
@@ -333,6 +341,8 @@ func (s *Service) Report(ctx context.Context, typ string, srv node.Server, recor
 	}
 	hits := map[int64]hit{}
 	bans := map[int64]banTrig{} // 账号 → 触发封禁信息
+	resets := []resetTrig{}
+	resetSeen := map[[2]int64]bool{} // 订阅、规则
 	alerts := []alertTrig{}
 	checked := map[[3]int64]bool{} // 订阅、规则、自然日 → 本次已检查过是否告警
 	for _, r := range records {
@@ -389,6 +399,10 @@ func (s *Service) Report(ctx context.Context, typ string, srv node.Server, recor
 		if _, ok := bans[uid]; !ok && r.Action == model.AuditActionBan && rule.Action == model.AuditActionBan && rule.Enabled == 1 {
 			bans[uid] = banTrig{logID: sum.ID, ruleID: rule.ID, target: target}
 		}
+		if key := [2]int64{r.UserID, rule.ID}; !resetSeen[key] && r.Action == model.AuditActionReset && rule.Action == model.AuditActionReset && rule.Enabled == 1 {
+			resetSeen[key] = true
+			resets = append(resets, resetTrig{userID: uid, subID: r.UserID, logID: sum.ID, ruleID: rule.ID, day: day, target: target})
+		}
 		if key := [3]int64{r.UserID, rule.ID, day}; rule.Alert == 1 && rule.Enabled == 1 && !checked[key] {
 			checked[key] = true
 			var n int64
@@ -403,6 +417,9 @@ func (s *Service) Report(ctx context.Context, typ string, srv node.Server, recor
 	}
 	notified, err := s.ban(ctx, srv, typ, bans, ruleByID)
 	if err != nil {
+		return err
+	}
+	if err := s.reset(ctx, srv, typ, resets, ruleByID, notified); err != nil {
 		return err
 	}
 	if err := s.alert(ctx, srv, typ, alerts, notified, ruleByID); err != nil {
@@ -450,10 +467,10 @@ func (s *Service) refreshLog(db *gorm.DB, logID int64, incomingAction string) er
 }
 
 // ban 封禁账号（管理员与已封禁的账号跳过），实际封禁的账号把触发封禁的汇总日志标记为已封禁；
-// 规则开启告警时通知管理员。返回已发封禁通知的 账号 → 规则。
+// 规则开启告警时通知管理员。返回已发通知的 账号、规则。
 func (s *Service) ban(ctx context.Context, srv node.Server, typ string, bans map[int64]banTrig,
-	rules map[int64]*model.AuditRule) (map[int64]int64, error) {
-	notified := map[int64]int64{}
+	rules map[int64]*model.AuditRule) (map[[2]int64]bool, error) {
+	notified := map[[2]int64]bool{}
 	if len(bans) == 0 {
 		return notified, nil
 	}
@@ -504,13 +521,98 @@ func (s *Service) ban(ctx context.Context, srv node.Server, typ string, bans map
 		}
 		s.log().Warn("审计规则封禁账号", zap.Int64("user_id", uid), zap.Int64("rule_id", rule.ID), zap.String("target", trig.target), zap.String("server", server))
 		if rule.Alert == 1 {
-			notified[uid] = rule.ID
+			notified[[2]int64{uid, rule.ID}] = true
 			if s.OnBan != nil {
 				s.OnBan(ctx, BanInfo{UserID: uid, Email: u.Email, RuleName: rule.Name, Action: model.AuditActionBan, Target: trig.target, Server: server})
 			}
 		}
 	}
 	return notified, nil
+}
+
+// resetTrig 待重置：订阅 → 触发用的规则与汇总日志。
+type resetTrig struct {
+	userID int64
+	subID  int64
+	logID  int64
+	ruleID int64
+	day    int64
+	target string
+}
+
+// reset 重置订阅的 uuid 与 token：管理员与已封禁的账号跳过，同一订阅、规则每个自然日最多一次，
+// 同一订阅本次上报只重置一次。实际重置的把触发的汇总日志标记为已重置、账号备注追加原因，
+// 规则开启告警时通知管理员并记入 notified。
+func (s *Service) reset(ctx context.Context, srv node.Server, typ string, resets []resetTrig,
+	rules map[int64]*model.AuditRule, notified map[[2]int64]bool) error {
+	if len(resets) == 0 || s.ResetSubscription == nil {
+		return nil
+	}
+	db := s.DB.WithContext(ctx)
+	server := fmt.Sprintf("%s#%d %s", typ, srv.Common().ID, srv.Common().Name)
+	stamp := s.now().Format("2006-01-02 15:04")
+	done := map[int64]bool{}
+	for _, t := range resets {
+		if done[t.subID] {
+			continue
+		}
+		var n int64
+		if err := db.Model(&model.AuditLog{}).Where("subscription_id = ? AND rule_id = ? AND day = ? AND reset = ?",
+			t.subID, t.ruleID, t.day, 1).Count(&n).Error; err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		var u model.User
+		err := db.Select("id", "email", "banned", "is_admin").Take(&u, t.userID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if u.Banned != 0 || u.IsAdmin != 0 {
+			continue
+		}
+		if err := s.ResetSubscription(ctx, t.userID, t.subID); err != nil {
+			s.log().Warn("审计规则重置订阅失败", zap.Int64("subscription_id", t.subID), zap.Error(err))
+			continue
+		}
+		done[t.subID] = true
+		rule := rules[t.ruleID]
+		mark := map[string]any{"reset": 1}
+		if rule.Alert == 1 {
+			mark["alerted"] = 1
+		}
+		if err := db.Model(&model.AuditLog{}).Where("id = ?", t.logID).Updates(mark).Error; err != nil {
+			return err
+		}
+		note := fmt.Sprintf("[审计重置 %s] 订阅 #%d 规则「%s」 目标 %s 节点 %s", stamp, t.subID, rule.Name, t.target, server)
+		err = db.Transaction(func(tx *gorm.DB) error {
+			var cur model.User
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "remarks").Take(&cur, t.userID).Error; err != nil {
+				return err
+			}
+			if cur.Remarks != nil && *cur.Remarks != "" {
+				note = *cur.Remarks + "\n" + note
+			}
+			return tx.Model(&cur).Update("remarks", note).Error
+		})
+		if err != nil {
+			s.log().Warn("审计重置后追加账号备注失败", zap.Int64("user_id", t.userID), zap.Error(err))
+		}
+		s.log().Warn("审计规则重置订阅", zap.Int64("user_id", t.userID), zap.Int64("subscription_id", t.subID),
+			zap.Int64("rule_id", rule.ID), zap.String("target", t.target), zap.String("server", server))
+		if rule.Alert == 1 {
+			notified[[2]int64{t.userID, rule.ID}] = true
+			if s.OnReset != nil {
+				s.OnReset(ctx, BanInfo{UserID: t.userID, SubscriptionID: t.subID, Email: u.Email, RuleName: rule.Name,
+					Action: model.AuditActionReset, Target: t.target, Server: server})
+			}
+		}
+	}
+	return nil
 }
 
 // alertTrig 待告警：一个订阅当日首次命中某条开启告警的规则。
@@ -522,9 +624,9 @@ type alertTrig struct {
 	target string
 }
 
-// alert 把触发告警的汇总日志标记为已告警并通知管理员；本次已发封禁通知的（同一账号、规则）跳过。
+// alert 把触发告警的汇总日志标记为已告警并通知管理员；本次已发封禁或重置通知的（同一账号、规则）跳过。
 func (s *Service) alert(ctx context.Context, srv node.Server, typ string, alerts []alertTrig,
-	notified map[int64]int64, rules map[int64]*model.AuditRule) error {
+	notified map[[2]int64]bool, rules map[int64]*model.AuditRule) error {
 	if len(alerts) == 0 {
 		return nil
 	}
@@ -542,7 +644,7 @@ func (s *Service) alert(ctx context.Context, srv node.Server, typ string, alerts
 	}
 	server := fmt.Sprintf("%s#%d %s", typ, srv.Common().ID, srv.Common().Name)
 	for _, a := range alerts {
-		if id, ok := notified[a.userID]; ok && id == a.ruleID {
+		if notified[[2]int64{a.userID, a.ruleID}] {
 			continue
 		}
 		if err := s.DB.WithContext(ctx).Model(&model.AuditLog{}).Where("id = ?", a.logID).Update("alerted", 1).Error; err != nil {
@@ -576,6 +678,7 @@ type LogQuery struct {
 	ServerType     string `form:"server_type"`
 	ServerID       int64  `form:"server_id"`
 	Banned         *int   `form:"banned"`
+	Reset          *int   `form:"reset"`
 	Since          int64  `form:"since"`
 	Until          int64  `form:"until"`
 	Current        int    `form:"current"`
@@ -621,6 +724,9 @@ func (s *Service) Logs(ctx context.Context, q LogQuery) (*LogPage, error) {
 	}
 	if q.Banned != nil {
 		db = db.Where("banned = ?", *q.Banned)
+	}
+	if q.Reset != nil {
+		db = db.Where("reset = ?", *q.Reset)
 	}
 	if q.Since > 0 {
 		db = db.Where("created_at >= ?", q.Since)

@@ -89,6 +89,7 @@ func newServices(a *app.App) (*services, error) {
 	sv.audit = &audit.Service{
 		DB: a.DB, Settings: a.Settings, Log: a.Log.Named("audit"),
 		RemoveSessions: a.Auth.RemoveAll, OnBan: sv.bot.OnAuditBan, OnAlert: sv.bot.OnAuditAlert,
+		ResetSubscription: sv.subs.ResetKeys, OnReset: sv.bot.OnAuditReset,
 	}
 	sv.tasks = &tasks.Service{
 		DB: a.DB, Cache: a.Cache, Settings: a.Settings, Mail: a.Mail, Notify: sv.bot, Translate: translate,

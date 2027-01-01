@@ -189,6 +189,11 @@ func (s *Service) OnAuditBan(ctx context.Context, b audit.BanInfo) {
 	s.notifyAudit(ctx, "telegram.audit_ban", b)
 }
 
+// OnAuditReset 开启告警的审计规则重置订阅后通知管理员（决策 D101）。
+func (s *Service) OnAuditReset(ctx context.Context, b audit.BanInfo) {
+	s.notifyAudit(ctx, "telegram.audit_reset", b)
+}
+
 // OnAuditAlert 开启告警的审计规则命中后通知管理员（决策 D92）。
 func (s *Service) OnAuditAlert(ctx context.Context, b audit.BanInfo) {
 	s.notifyAudit(ctx, "telegram.audit_alert", b)
@@ -201,6 +206,7 @@ func (s *Service) notifyAudit(ctx context.Context, key string, b audit.BanInfo) 
 	params := i18n.Params{
 		"email": "<code>" + esc(b.Email) + "</code>", "rule": esc(b.RuleName),
 		"target": "<code>" + esc(b.Target) + "</code>", "server": esc(b.Server),
+		"subscription": strconv.FormatInt(b.SubscriptionID, 10),
 	}
 	s.NotifyAdmins(ctx, TopicAlert, false, func(locale string) string {
 		p := i18n.Params{"action": s.T(locale, "telegram.audit_action_"+b.Action, nil)}

@@ -32,6 +32,7 @@ const router = useRouter()
 const actions: { label: string; value: AuditRule['action']; tone: Tone }[] = [
   { label: '记录', value: 'log', tone: 'info' },
   { label: '阻断', value: 'block', tone: 'warning' },
+  { label: '重置 UUID 与订阅', value: 'reset', tone: 'primary' },
   { label: '封禁用户', value: 'ban', tone: 'danger' },
 ]
 const actionOf = (v: string) => actions.find((a) => a.value === v)
@@ -149,6 +150,7 @@ const logQ = ref({
   server_type: null as string | null,
   server_id: null as number | null,
   banned: null as number | null,
+  reset: null as number | null,
   since: null as number | null,
   until: null as number | null,
 })
@@ -166,6 +168,7 @@ const logs = usePaged<AuditLog>(async (current, page_size) => {
     server_type: q.server_type || undefined,
     server_id: q.server_id ?? undefined,
     banned: q.banned ?? undefined,
+    reset: q.reset ?? undefined,
     since: q.since ?? undefined,
     until: q.until ?? undefined,
   })
@@ -184,7 +187,7 @@ const logCols: Column[] = [
 function resetLogQ() {
   logQ.value = {
     user_id: null, subscription_id: null, rule_id: null, action: null, target: '', ip: '',
-    server_type: null, server_id: null, banned: null, since: null, until: null,
+    server_type: null, server_id: null, banned: null, reset: null, since: null, until: null,
   }
   logs.reload()
 }
@@ -330,6 +333,12 @@ onMounted(() => {
               placeholder="是否封禁"
               @update:model-value="(v) => (logQ.banned = v as number | null)"
             />
+            <SelectBox
+              :model-value="logQ.reset"
+              :options="[{ label: '全部记录', value: null }, { label: '导致重置订阅', value: 1 }, { label: '未导致重置', value: 0 }]"
+              placeholder="是否重置"
+              @update:model-value="(v) => (logQ.reset = v as number | null)"
+            />
             <DateTimeInput v-model="logQ.since" />
             <DateTimeInput v-model="logQ.until" />
             <div class="flex gap-2 xl:justify-end">
@@ -369,6 +378,7 @@ onMounted(() => {
             <div class="flex flex-wrap gap-1">
               <StatusBadge :tone="actionOf(row.action)?.tone || 'default'">{{ actionOf(row.action)?.label || row.action }}</StatusBadge>
               <StatusBadge v-if="row.banned" tone="danger">已封禁账号</StatusBadge>
+              <StatusBadge v-if="row.reset" tone="primary">已重置订阅</StatusBadge>
               <StatusBadge v-if="row.alerted" tone="warning">已告警</StatusBadge>
             </div>
           </template>
@@ -444,12 +454,15 @@ onMounted(() => {
           <p v-if="ruleForm.action === 'ban'" class="text-sm text-destructive sm:col-span-2">
             封禁用户：节点阻断连接并在本节点暂停该用户 10 分钟；面板收到上报后封禁整个账号、退出全部登录。管理员账号只记录不封禁。
           </p>
+          <p v-if="ruleForm.action === 'reset'" class="text-sm text-destructive sm:col-span-2">
+            重置 UUID 与订阅：节点阻断命中的连接；面板收到上报后重置该订阅的 UUID 与订阅链接，旧客户端在节点下次同步用户后无法连接，用户需重新导入订阅。同一订阅、同一规则每天最多重置一次；管理员与已封禁账号只记录。需要节点（v2node）已支持该动作，旧版节点会跳过这条规则。
+          </p>
           <FormItem label="生效权限组" class="sm:col-span-2" help="下发给属于所选权限组的节点；不选则下发给全部节点">
             <MultiSelect :model-value="ruleForm.group_id" :options="groupOptions" placeholder="全部节点" @update:model-value="(v) => (ruleForm.group_id = v.map(Number))" />
           </FormItem>
           <label class="flex items-center gap-2 text-sm sm:col-span-2"><Switch v-model="ruleForm.alert" />命中时发送 Telegram 告警</label>
           <p v-if="ruleForm.alert" class="-mt-2 text-sm text-muted-foreground sm:col-span-2">
-            发送到管理员群组的告警话题；同一订阅、同一规则每天只告警一次（封禁时发送封禁通知）。
+            发送到管理员群组的告警话题；同一订阅、同一规则每天只告警一次（封禁、重置时发送对应通知）。
           </p>
           <label class="flex items-center gap-2 text-sm sm:col-span-2"><Switch v-model="ruleForm.enabled" />启用</label>
         </div>

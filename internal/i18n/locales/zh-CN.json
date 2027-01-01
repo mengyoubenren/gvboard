@@ -181,6 +181,8 @@
     "telegram.audit_alert": "⚠️ 审计规则告警\n———————————————\n用户：:email\n规则：:rule\n动作：:action\n访问目标：:target\n节点：:server\n同一订阅、规则当天不再重复告警，详情见管理后台「审计规则」的审计日志。",
     "telegram.audit_action_log": "记录",
     "telegram.audit_action_block": "阻断连接",
+    "telegram.audit_action_reset": "重置 UUID 与订阅（管理员、已封禁账号或当天已重置，未再处理）",
+    "telegram.audit_reset": "🔄 审计规则重置了订阅\n———————————————\n用户：:email\n订阅 ID：:subscription\n规则：:rule\n访问目标：:target\n节点：:server\n该订阅的 UUID 与订阅链接已重置，旧客户端与旧订阅链接随即失效，详情见管理后台「审计规则」的审计日志。",
     "telegram.audit_action_ban": "封禁（管理员或已封禁的账号，未再处理）",
     "telegram.audit_ban": "🚫 审计规则封禁了账号\n———————————————\n用户：:email\n规则：:rule\n访问目标：:target\n节点：:server\n账号已封禁并已退出登录，详情见管理后台「审计规则」的审计日志。",
     "telegram.daily_report": "📊 :date 每日统计\n———————————————\n收款：:paid_count 笔 / :paid_total 元\n新订单：:order_count 笔 / :order_total 元\n新注册：:register 人（受邀 :invite 人）\n佣金：:commission_count 笔 / :commission_total 元\n已用流量：:traffic\n新工单：:tickets 个",
